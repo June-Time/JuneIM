@@ -1,0 +1,51 @@
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+deploy
+db-past
+md
+context
+test
+work
+docs
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+# env files
+.env
+.env.*
+!.env.example
+!.env.sample
+/src/main/resources/context/
+/src/main/resources/work/
+/src/main/resources/test/
+/src/main/resources/md/
+/src/main/resources/db/
+/src/main/resources/jmeter/

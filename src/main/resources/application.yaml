@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: JuneIM
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+  datasource:
+    url: jdbc:mysql://localhost:3306/june_im?useUnicode=true&characterEncoding=utf-8
+    username: ${MYSQL_USERNAME}
+    password: ${MYSQL_PASSWORD}
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: /
+    listener:
+      simple:
+        concurrency: 4
+        max-concurrency: 16
+        prefetch: 100
+        acknowledge-mode: auto
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.june.im.entity
+  configuration:
+    map-underscore-to-camel-case: true
+jwt:
+  secret: ${JWT_SECRET} #用SHA-256加密
+knife4j:
+  enable: true
+minio:
+  endpoint: http://localhost:9000
+  #TODO 要上线再改成外部域名
+  domain: http://localhost:9000
+  accessKey: ${MINIO_ACCESS_KEY}
+  secretKey: ${MINIO_SECRET_KEY}
+  bucketName: june-im
+
