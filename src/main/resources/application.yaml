@@ -38,3 +38,15 @@ minio:
   secretKey: ${MINIO_SECRET_KEY}
   bucketName: june-im
 
+ai:
+  # 关闭时不创建模型和调用服务，也不要求配置 DeepSeek 密钥。
+  enabled: ${AI_ENABLED:false}
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    temperature: 0.7
+    max-tokens: 2048
+    connect-timeout: 10s
+    read-timeout: 120s
+
