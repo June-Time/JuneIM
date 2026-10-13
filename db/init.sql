@@ -5,7 +5,7 @@
 --   mysql -uroot -p < db/init.sql
 --
 -- 说明：
---   1. 本脚本会创建数据库 june_im 与全部 9 张业务表，并写入测试数据。
+--   1. 本脚本会创建数据库 june_im 与全部 11 张业务表，并写入现有 IM 测试数据。
 --   2. 全部语句使用 IF NOT EXISTS，可重复执行。
 --   3. 测试数据使用固定主键 + 先 DELETE 再 INSERT，可反复执行。
 --   4. 表之间没有外键约束（互联网场景常见取舍），因此 scripts 的执行顺序
@@ -17,6 +17,7 @@
 --   db/schema/03_group.sql                      im_private_message、im_group、
 --                                               im_group_member、im_group_message
 --   db/schema/04_file.sql                       im_file、im_image
+--   db/ai_chat.sql                             im_ai_session、im_ai_message
 --   db/schema/99_create_database.sql            仅建库
 --   db/testdata/01_test_users.sql               基础测试用户
 --   db/testdata/02_message_test_data.sql        好友/群/群成员/历史消息
@@ -229,6 +230,34 @@ CREATE TABLE IF NOT EXISTS `im_image` (
   COLLATE = utf8mb4_general_ci COMMENT ='图片表';
 
 
+-- ------------------------------------------------------------ 1.10 AI 会话表
+CREATE TABLE IF NOT EXISTS `im_ai_session` (
+    `id`          BIGINT      NOT NULL AUTO_INCREMENT COMMENT 'AI会话主键ID',
+    `user_id`     BIGINT      NOT NULL COMMENT '所属用户ID',
+    `title`       VARCHAR(64) NOT NULL COMMENT '会话标题，首条用户消息前32个Unicode字符',
+    `create_time` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '会话创建时间',
+    `update_time` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最近一轮成功回复时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_user_update_id` (`user_id`, `update_time`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='AI会话表';
+
+
+-- ------------------------------------------------------------ 1.11 AI 消息表
+CREATE TABLE IF NOT EXISTS `im_ai_message` (
+    `id`          BIGINT      NOT NULL AUTO_INCREMENT COMMENT 'AI消息主键ID',
+    `session_id`  BIGINT      NOT NULL COMMENT '所属会话ID',
+    `role`        VARCHAR(16) NOT NULL COMMENT '消息角色：user用户，assistant助手',
+    `content`     MEDIUMTEXT  NOT NULL COMMENT '消息正文',
+    `create_time` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '消息时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_session_id_id` (`session_id`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='AI会话消息表';
+
+
 -- ############################################################################
 -- 第 2 部分：测试数据（DML）
 -- ############################################################################
@@ -363,7 +392,7 @@ VALUES (101, 1001, 1, 'Alice 在消息测试群发送的历史群聊消息', 0, 
 -- SELECT TABLE_NAME, TABLE_COMMENT
 -- FROM information_schema.TABLES
 -- WHERE TABLE_SCHEMA = 'june_im' ORDER BY TABLE_NAME;
---   期望 9 张表：im_file, im_friend, im_friend_application, im_group,
+--   期望 11 张表：im_ai_message, im_ai_session, im_file, im_friend, im_friend_application, im_group,
 --   im_group_member, im_group_message, im_image, im_private_message, im_user
 --
 -- SELECT id, username, nickname, gender FROM im_user ORDER BY id;
