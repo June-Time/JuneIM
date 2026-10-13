@@ -105,7 +105,10 @@ public class AiChatServiceImpl implements AiChatService {
         Long userId = getCurrentUserId();
         try {
             // 查询消息前校验会话归属，防止跨用户读取历史。
-            getOwnedSession(sessionId, userId);
+            if (!isOwnedSession(sessionId, userId)) {
+                throw new BizException("会话不存在或无权访问");
+            }
+
             Page<AiMessage> page = aiMessageMapper.selectPage(
                     new Page<>(query.getPageNum(), query.getPageSize()),
                     new LambdaQueryWrapper<AiMessage>()
@@ -141,6 +144,12 @@ public class AiChatServiceImpl implements AiChatService {
             throw new BizException("会话不存在或无权访问");
         }
         return session;
+    }
+
+    private boolean isOwnedSession(Long sessionId, Long userId) {
+        return aiSessionMapper.exists(new LambdaQueryWrapper<AiSession>()
+                .eq(AiSession::getId, sessionId)
+                .eq(AiSession::getUserId, userId));
     }
 
     private String getReplyContent(ChatResponse response) {

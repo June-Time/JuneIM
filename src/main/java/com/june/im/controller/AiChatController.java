@@ -28,33 +28,24 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(prefix = "ai", name = "enabled", havingValue = "true")
 public class AiChatController {
 
-    // 分步开发期间允许业务实现尚未注册，调用接口时给出明确提示。
-    private final ObjectProvider<AiChatService> aiChatServiceProvider;
+    private final AiChatService aiChatService;
 
     @PostMapping("/chat")
     @Operation(summary = "发送 AI 消息并保存本轮对话")
     public Result<AiChatVo> chat(@Valid @RequestBody AiChatDto dto) {
-        return Result.ok(getAiChatService().chat(dto));
+        return Result.ok(aiChatService.chat(dto));
     }
 
     @GetMapping("/sessions")
     @Operation(summary = "分页查询当前用户的 AI 会话")
     public Result<PageResult> listSessions(@Valid @ModelAttribute AiPageQuery query) {
-        return Result.ok(getAiChatService().listSessions(query));
+        return Result.ok(aiChatService.listSessions(query));
     }
 
     @GetMapping("/sessions/{sessionId}/messages")
     @Operation(summary = "分页查询 AI 会话历史")
     public Result<PageResult> listMessages(@PathVariable Long sessionId,
                                          @Valid @ModelAttribute AiPageQuery query) {
-        return Result.ok(getAiChatService().listMessages(sessionId, query));
-    }
-
-    private AiChatService getAiChatService() {
-        AiChatService aiChatService = aiChatServiceProvider.getIfAvailable();
-        if (aiChatService == null) {
-            throw new BizException("AI对话服务尚未实现");
-        }
-        return aiChatService;
+        return Result.ok(aiChatService.listMessages(sessionId, query));
     }
 }

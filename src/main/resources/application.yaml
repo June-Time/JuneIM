@@ -40,7 +40,7 @@ minio:
 
 ai:
   # 关闭时不创建模型和调用服务，也不要求配置 DeepSeek 密钥。
-  enabled: ${AI_ENABLED:false}
+  enabled: ${AI_ENABLED:true}
   deepseek:
     api-key: ${DEEPSEEK_API_KEY:}
     base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
