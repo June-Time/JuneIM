@@ -10,11 +10,12 @@ import org.springframework.ai.chat.prompt.Prompt;
 public interface AgentService {
 
     /**
-     * 同步调用模型，每次调用独立，不保存会话也不执行业务工具。
+     * 同步调用模型与已注册的只读时间工具，每次请求独立，不保存会话。
+     * 工具选择、执行与结果回传由模型的内置工具执行流程完成。
      *
      * @param prompt 本轮消息及可选的模型参数
      * @return 完整模型响应，包括生成结果和 Token 用量
-     * @throws BizException 模型调用过程中发生运行时异常时抛出
+     * @throws BizException 模型调用失败，或工具业务异常传播到服务时抛出
      */
     ChatResponse chat(Prompt prompt);
 }

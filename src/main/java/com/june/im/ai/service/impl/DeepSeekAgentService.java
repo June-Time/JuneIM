@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * DeepSeek 基础调用实现，复用项目已有的业务异常和全局异常处理。
+ * DeepSeek 与只读时间工具调用，工具由模型内置执行流程处理。
  */
 @Service
 @Slf4j
@@ -28,6 +28,9 @@ public class DeepSeekAgentService implements AgentService {
         ChatResponse response;
         try {
             response = chatClient.prompt(prompt).call().chatResponse();
+        } catch (BizException exception) {
+            log.warn("AI模型或工具调用失败，userId = {}", UserContext.getUserId());
+            throw exception;
         } catch (RuntimeException exception) {
             log.error("DeepSeek 模型调用失败，userId = {}", UserContext.getUserId());
             throw new BizException("AI 模型调用失败，请稍后重试");
