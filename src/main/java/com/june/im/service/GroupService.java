@@ -10,10 +10,22 @@ import jakarta.validation.Valid;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 
+import java.util.List;
+
 public interface GroupService extends IService<Group> {
     void insert(@Valid GroupDto groupDto);
 
     GroupVo getById(Long groupId);
+
+    /**
+     * 按完整群名查询当前用户已加入的群组，ID 倒序最多10条。
+     */
+    List<GroupVo> getJoinedGroupsByName(String groupName);
+
+    /**
+     * 按群名关键词查询当前用户已加入的群组，ID 倒序最多10条。
+     */
+    List<GroupVo> searchJoinedGroups(String keyword);
 
     void update(@Valid GroupUpdateDto groupUpdateDto);
 

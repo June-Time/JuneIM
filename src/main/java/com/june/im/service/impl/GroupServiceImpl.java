@@ -9,6 +9,7 @@ import com.june.im.common.constant.CacheKey;
 import com.june.im.common.constant.RoleConstant;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
+import com.june.im.common.exception.constant.ErrorConstant;
 import com.june.im.common.result.PageResult;
 import com.june.im.dto.GroupDto;
 import com.june.im.dto.GroupUpdateDto;
@@ -39,6 +40,8 @@ import java.util.List;
 @Service
 @CacheConfig(cacheNames = CacheKey.CACHE_GROUP_MEMBER)
 public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements GroupService {
+
+    private static final int SEARCH_LIMIT = 10;
 
     @Resource
     private GroupMemberMapper groupMemberMapper;
@@ -107,6 +110,50 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
         BeanUtils.copyProperties(group, groupVo);
 
         return groupVo;
+    }
+
+    @Override
+    public List<GroupVo> getJoinedGroupsByName(String groupName) {
+        List<Long> groupIds = getCurrentUserGroupIds();
+        if (groupIds.isEmpty()) {
+            return List.of();
+        }
+        Page<Group> page = lambdaQuery()
+                .in(Group::getId, groupIds)
+                .eq(Group::getGroupName, groupName)
+                .orderByDesc(Group::getId)
+                .page(new Page<>(1, SEARCH_LIMIT, false));
+        return BeanUtil.copyToList(page.getRecords(), GroupVo.class);
+    }
+
+    @Override
+    public List<GroupVo> searchJoinedGroups(String keyword) {
+        List<Long> groupIds = getCurrentUserGroupIds();
+        if (groupIds.isEmpty()) {
+            return List.of();
+        }
+        Page<Group> page = lambdaQuery()
+                .in(Group::getId, groupIds)
+                .like(Group::getGroupName, keyword)
+                .orderByDesc(Group::getId)
+                .page(new Page<>(1, SEARCH_LIMIT, false));
+        return BeanUtil.copyToList(page.getRecords(), GroupVo.class);
+    }
+
+    /**
+     * 直接读取当前成员关系，不通过缓存判断查询范围。
+     */
+    private List<Long> getCurrentUserGroupIds() {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new BizException(ErrorConstant.USER_NOT_LOGIN);
+        }
+        return groupMemberMapper.selectList(Wrappers.<GroupMember>lambdaQuery()
+                        .eq(GroupMember::getUserId, userId)
+                        .select(GroupMember::getGroupId))
+                .stream()
+                .map(GroupMember::getGroupId)
+                .toList();
     }
 
     /**

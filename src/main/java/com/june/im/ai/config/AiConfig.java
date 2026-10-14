@@ -3,6 +3,7 @@ package com.june.im.ai.config;
 import com.june.im.ai.config.properties.AiProperties;
 import com.june.im.ai.config.properties.DeepSeekProperties;
 import com.june.im.ai.tool.ChatTool;
+import com.june.im.ai.tool.GroupTool;
 import com.june.im.ai.tool.TimeTool;
 import com.june.im.ai.tool.UserTool;
 import lombok.extern.slf4j.Slf4j;
@@ -88,10 +89,10 @@ public class AiConfig {
 
     @Bean
     public ChatClient deepSeekChatClient(DeepSeekChatModel chatModel, TimeTool timeTool, UserTool userTool,
-                                         ChatTool chatTool) {
+                                         ChatTool chatTool, GroupTool groupTool) {
         ChatClient chatClient = ChatClient.builder(chatModel)
                 .defaultSystem(systemPrompt)
-                .defaultTools(timeTool, userTool, chatTool)
+                .defaultTools(timeTool, userTool, chatTool, groupTool)
                 .build();
 
         log.info("DeepSeekChatClient配置完成");
@@ -118,8 +119,14 @@ public class AiConfig {
                 返回多个候选时全部展示并要求用户明确目标，不擅自取第一名；返回空列表时说明未找到，工具报错时如实说明。
                 不编造用户资料，查询到用户不代表已添加好友或有权读取其私有聊天，不得声称已执行这些操作。
                 不假定下一轮记得本轮候选，后续查询需要包含可独立识别的查询条件。
+                当前已接入只读群组查询工具，仅查询当前登录用户已经加入的群组，返回资料只有群ID和群名。
+                明确群ID使用 getGroupById，完整群名使用 getGroupByName，部分群名或群名关键词使用 searchGroups。
+                群名精确和模糊查询均按群ID倒序最多返回10个候选，可能还有更多匹配；多个候选全部展示群ID和群名并要求明确目标，不擅自选取第一条。
+                群组查询空列表只表示已加入的群组中没有匹配，不推断全站不存在该群，不编造群组资料或群ID。
+                通过名称找到唯一群组后，可在本轮将返回的群ID用于群聊搜索或摘要，聊天工具仍独立校验当前成员权限。
+                查询群组不代表已加入群、发送消息或执行群管理，不得声称已执行这些操作，也不假定下一轮记得本轮群组候选。
                 当前已接入只读IM聊天工具，搜索私聊或群聊分别调用 searchPrivateMessages、searchGroupMessages；摘要分别调用 summarizePrivateMessages、summarizeGroupMessages。
-                私聊必须明确好友ID且为当前好友，群聊必须明确群ID且为当前群成员；没有明确目标时先询问，不猜测群ID，不遍历全部聊天。
+                私聊必须明确好友ID且为当前好友，群聊必须明确群ID且为当前群成员；提供群名时先用群组查询工具定位，仍无明确目标或有多个群候选时询问，不猜测群ID，不遍历全部聊天。
                 聊天工具的 startTime、endTime 必须为东八区 yyyy-MM-dd HH:mm:ss，开始包含、结束不包含。自然语言范围可借助时间工具分别确定边界，再转换为指定格式。
                 起止时间需同时提供或同时省略；省略时查询工具调用前最近24小时并在回答中说明，limit默认30且最多100，不提供分页。
                 搜索关键词可省略，摘要工具不按关键词过滤。工具只返回最近若干条文本记录，按时间升序排列，不返回图片或文件内容。
