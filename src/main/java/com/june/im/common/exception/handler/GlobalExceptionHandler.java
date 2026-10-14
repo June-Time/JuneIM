@@ -1,5 +1,6 @@
 package com.june.im.common.exception.handler;
 
+import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.common.result.Result;
 import lombok.extern.slf4j.Slf4j;
@@ -14,10 +15,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler
-    public Result BizExceptionHandler(BizException e) {
-        log.error("BizException: {}", e.getMessage());
+    public Result<Void> BizExceptionHandler(BizException e) {
+        log.warn("BizException: {}", e.getMessage());
 
-        return Result.error( e.getMessage());
+        return Result.error(e.getMessage());
     }
 
     @ExceptionHandler(BindException.class)
@@ -31,5 +32,12 @@ public class GlobalExceptionHandler {
         }
         log.warn("请求参数校验失败: {}", message);
         return Result.error(message);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public Result<Void> exceptionHandler(Exception e) {
+        // 不输出异常正文或堆栈，避免供应方响应、SQL 参数等进入日志。
+        log.error("系统异常，userId = {}", UserContext.getUserId());
+        return Result.error("系统异常，请稍后重试");
     }
 }

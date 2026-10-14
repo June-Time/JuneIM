@@ -60,49 +60,41 @@ public class ChatTool {
             @ToolParam(description = "可选排他结束时间，东八区 yyyy-MM-dd HH:mm:ss，例如2026-10-15 00:00:00；不接受自然语言、时间戳或时区。", required = false) String endTime,
             @ToolParam(description = "最多读取的最近消息数量，默认30，允许1至100，不提供分页。", required = false) Integer limit) {
         Long currentUserId = UserContext.getUserId();
-        try {
-            if (currentUserId == null) {
-                throw new BizException(ErrorConstant.USER_NOT_LOGIN);
-            }
-            if (friendId == null || friendId <= 0) {
-                throw new BizException("聊天目标ID必须为正整数");
-            }
-            if (!friendService.isFriend(currentUserId, friendId)) {
-                throw new BizException("对方不是你的好友，不能查询私聊记录");
-            }
-            TimeRange range = getTimeRange(startTime, endTime);
-            int size = getLimit(limit);
-            String normalizedKeyword = keyword == null ? null : keyword.strip();
-
-            List<PrivateMessage> messages = privateMessageService.lambdaQuery()
-                    .eq(PrivateMessage::getContentType, TEXT_CONTENT_TYPE)
-                    .ge(PrivateMessage::getSendTime, range.start())
-                    .lt(PrivateMessage::getSendTime, range.end())
-                    .and(wrapper -> wrapper
-                            .nested(pair -> pair.eq(PrivateMessage::getSenderId, currentUserId)
-                                    .eq(PrivateMessage::getReceiverId, friendId))
-                            .or()
-                            .nested(pair -> pair.eq(PrivateMessage::getSenderId, friendId)
-                                    .eq(PrivateMessage::getReceiverId, currentUserId)))
-                    .like(StringUtils.hasText(normalizedKeyword), PrivateMessage::getContent, normalizedKeyword)
-                    .orderByDesc(PrivateMessage::getSendTime, PrivateMessage::getId)
-                    .page(new Page<>(1, size, false))
-                    .getRecords();
-
-            List<AiChatMessage> result = messages.stream()
-                    .sorted(Comparator.comparing(PrivateMessage::getSendTime).thenComparing(PrivateMessage::getId))
-                    .map(message -> new AiChatMessage(message.getId(), message.getSenderId(),
-                            message.getSendTime().format(TIME_FORMAT), message.getContent()))
-                    .toList();
-            log.info("聊天工具查询成功，tool = searchPrivateMessages, userId = {}, targetId = {}", currentUserId, friendId);
-            return result;
-        } catch (BizException exception) {
-            log.warn("聊天工具查询失败，tool = searchPrivateMessages, userId = {}, targetId = {}", currentUserId, friendId);
-            throw exception;
-        } catch (RuntimeException exception) {
-            log.error("聊天工具查询异常，tool = searchPrivateMessages, userId = {}, targetId = {}", currentUserId, friendId);
-            throw new BizException("聊天记录查询失败，请稍后重试");
+        if (currentUserId == null) {
+            throw new BizException(ErrorConstant.USER_NOT_LOGIN);
         }
+        if (friendId == null || friendId <= 0) {
+            throw new BizException("聊天目标ID必须为正整数");
+        }
+        if (!friendService.isFriend(currentUserId, friendId)) {
+            throw new BizException("对方不是你的好友，不能查询私聊记录");
+        }
+        TimeRange range = getTimeRange(startTime, endTime);
+        int size = getLimit(limit);
+        String normalizedKeyword = keyword == null ? null : keyword.strip();
+
+        List<PrivateMessage> messages = privateMessageService.lambdaQuery()
+                .eq(PrivateMessage::getContentType, TEXT_CONTENT_TYPE)
+                .ge(PrivateMessage::getSendTime, range.start())
+                .lt(PrivateMessage::getSendTime, range.end())
+                .and(wrapper -> wrapper
+                        .nested(pair -> pair.eq(PrivateMessage::getSenderId, currentUserId)
+                                .eq(PrivateMessage::getReceiverId, friendId))
+                        .or()
+                        .nested(pair -> pair.eq(PrivateMessage::getSenderId, friendId)
+                                .eq(PrivateMessage::getReceiverId, currentUserId)))
+                .like(StringUtils.hasText(normalizedKeyword), PrivateMessage::getContent, normalizedKeyword)
+                .orderByDesc(PrivateMessage::getSendTime, PrivateMessage::getId)
+                .page(new Page<>(1, size, false))
+                .getRecords();
+
+        List<AiChatMessage> result = messages.stream()
+                .sorted(Comparator.comparing(PrivateMessage::getSendTime).thenComparing(PrivateMessage::getId))
+                .map(message -> new AiChatMessage(message.getId(), message.getSenderId(),
+                        message.getSendTime().format(TIME_FORMAT), message.getContent()))
+                .toList();
+        log.info("聊天工具查询成功，tool = searchPrivateMessages, userId = {}, targetId = {}", currentUserId, friendId);
+        return result;
     }
 
     @Tool(description = "搜索指定群的文本聊天记录。仅当前群成员可用，允许读取入群前历史。可按关键词过滤，取范围内最近若干条并按时间升序返回。时间为东八区 yyyy-MM-dd HH:mm:ss，两端省略默认最近24小时，开始包含、结束不包含。不修改已读状态。")
@@ -113,48 +105,40 @@ public class ChatTool {
             @ToolParam(description = "可选排他结束时间，东八区 yyyy-MM-dd HH:mm:ss，例如2026-10-15 00:00:00；不接受自然语言、时间戳或时区。", required = false) String endTime,
             @ToolParam(description = "最多读取的最近消息数量，默认30，允许1至100，不提供分页。", required = false) Integer limit) {
         Long currentUserId = UserContext.getUserId();
-        try {
-            if (currentUserId == null) {
-                throw new BizException(ErrorConstant.USER_NOT_LOGIN);
-            }
-            if (groupId == null || groupId <= 0) {
-                throw new BizException("聊天目标ID必须为正整数");
-            }
-            boolean isMember = groupMemberService.lambdaQuery()
-                    .eq(GroupMember::getGroupId, groupId)
-                    .eq(GroupMember::getUserId, currentUserId)
-                    .exists();
-            if (!isMember) {
-                throw new BizException("你不是该群的当前成员，不能查询群聊记录");
-            }
-            TimeRange range = getTimeRange(startTime, endTime);
-            int size = getLimit(limit);
-            String normalizedKeyword = keyword == null ? null : keyword.strip();
-
-            List<GroupMessage> messages = groupMessageService.lambdaQuery()
-                    .eq(GroupMessage::getGroupId, groupId)
-                    .eq(GroupMessage::getContentType, TEXT_CONTENT_TYPE)
-                    .ge(GroupMessage::getSendTime, range.start())
-                    .lt(GroupMessage::getSendTime, range.end())
-                    .like(StringUtils.hasText(normalizedKeyword), GroupMessage::getContent, normalizedKeyword)
-                    .orderByDesc(GroupMessage::getSendTime, GroupMessage::getId)
-                    .page(new Page<>(1, size, false))
-                    .getRecords();
-
-            List<AiChatMessage> result = messages.stream()
-                    .sorted(Comparator.comparing(GroupMessage::getSendTime).thenComparing(GroupMessage::getId))
-                    .map(message -> new AiChatMessage(message.getId(), message.getSenderId(),
-                            message.getSendTime().format(TIME_FORMAT), message.getContent()))
-                    .toList();
-            log.info("聊天工具查询成功，tool = searchGroupMessages, userId = {}, targetId = {}", currentUserId, groupId);
-            return result;
-        } catch (BizException exception) {
-            log.warn("聊天工具查询失败，tool = searchGroupMessages, userId = {}, targetId = {}", currentUserId, groupId);
-            throw exception;
-        } catch (RuntimeException exception) {
-            log.error("聊天工具查询异常，tool = searchGroupMessages, userId = {}, targetId = {}", currentUserId, groupId);
-            throw new BizException("聊天记录查询失败，请稍后重试");
+        if (currentUserId == null) {
+            throw new BizException(ErrorConstant.USER_NOT_LOGIN);
         }
+        if (groupId == null || groupId <= 0) {
+            throw new BizException("聊天目标ID必须为正整数");
+        }
+        boolean isMember = groupMemberService.lambdaQuery()
+                .eq(GroupMember::getGroupId, groupId)
+                .eq(GroupMember::getUserId, currentUserId)
+                .exists();
+        if (!isMember) {
+            throw new BizException("你不是该群的当前成员，不能查询群聊记录");
+        }
+        TimeRange range = getTimeRange(startTime, endTime);
+        int size = getLimit(limit);
+        String normalizedKeyword = keyword == null ? null : keyword.strip();
+
+        List<GroupMessage> messages = groupMessageService.lambdaQuery()
+                .eq(GroupMessage::getGroupId, groupId)
+                .eq(GroupMessage::getContentType, TEXT_CONTENT_TYPE)
+                .ge(GroupMessage::getSendTime, range.start())
+                .lt(GroupMessage::getSendTime, range.end())
+                .like(StringUtils.hasText(normalizedKeyword), GroupMessage::getContent, normalizedKeyword)
+                .orderByDesc(GroupMessage::getSendTime, GroupMessage::getId)
+                .page(new Page<>(1, size, false))
+                .getRecords();
+
+        List<AiChatMessage> result = messages.stream()
+                .sorted(Comparator.comparing(GroupMessage::getSendTime).thenComparing(GroupMessage::getId))
+                .map(message -> new AiChatMessage(message.getId(), message.getSenderId(),
+                        message.getSendTime().format(TIME_FORMAT), message.getContent()))
+                .toList();
+        log.info("聊天工具查询成功，tool = searchGroupMessages, userId = {}, targetId = {}", currentUserId, groupId);
+        return result;
     }
 
     @Tool(description = "为整理当前用户与指定好友的私聊摘要获取真实文本记录。返回原始消息列表，由你根据这些记录生成摘要，不返回已生成的摘要。默认最近24小时的最近30条，最多100条；只有当前好友可查询，不创建待办或保存记忆。")

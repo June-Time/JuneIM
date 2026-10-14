@@ -28,7 +28,6 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -55,77 +54,56 @@ public class AiChatServiceImpl implements AiChatService {
         Long userId = getCurrentUserId();
         Long sessionId = dto.getSessionId();
 
-        try {
-            AiSession session = sessionId == null ? null : getOwnedSession(sessionId, userId);
-            ChatResponse response = agentService.chat(new Prompt(dto.getContent()));
-            String reply = response.getResult().getOutput().getText();;
-            LocalDateTime assistantMessageTime = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        AiSession session = sessionId == null ? null : getOwnedSession(sessionId, userId);
+        ChatResponse response = agentService.chat(new Prompt(dto.getContent()));
+        String reply = response.getResult().getOutput().getText();
+        LocalDateTime assistantMessageTime = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
 
-            AiMessage userMessage = createMessage(MessageType.USER.getValue(), dto.getContent(), userMessageTime);
-            AiMessage assistantMessage = createMessage(MessageType.ASSISTANT.getValue(), reply, assistantMessageTime);
+        AiMessage userMessage = createMessage(MessageType.USER.getValue(), dto.getContent(), userMessageTime);
+        AiMessage assistantMessage = createMessage(MessageType.ASSISTANT.getValue(), reply, assistantMessageTime);
 
-            // 模型请求结束后才开启事务，数据库提交后再返回对话结果。
-            AiChatService proxy = (AiChatService) AopContext.currentProxy();
-            AiChatVo result = proxy.saveChat(session, userId, userMessage, assistantMessage);
+        // 模型请求结束后才开启事务，数据库提交后再返回对话结果。
+        AiChatService proxy = (AiChatService) AopContext.currentProxy();
+        AiChatVo result = proxy.saveChat(session, userId, userMessage, assistantMessage);
 
-            log.info("AI对话保存成功，userId = {}, sessionId = {}, userMessageId = {}, assistantMessageId = {}",
-                    userId, result.getSessionId(), userMessage.getId(), assistantMessage.getId());
-            return result;
-        } catch (BizException exception) {
-            log.warn("AI对话失败，userId = {}, sessionId = {}", userId, sessionId);
-            throw exception;
-        } catch (RuntimeException exception) {
-            log.error("AI对话处理失败，userId = {}, sessionId = {}", userId, sessionId);
-            throw new BizException("AI对话处理失败，请稍后重试");
-        }
+        log.info("AI对话保存成功，userId = {}, sessionId = {}, userMessageId = {}, assistantMessageId = {}",
+                userId, result.getSessionId(), userMessage.getId(), assistantMessage.getId());
+        return result;
     }
 
     @Override
     public PageResult listSessions(AiPageQuery query) {
         Long userId = getCurrentUserId();
-        try {
-            Page<AiSession> page = aiSessionMapper.selectPage(
-                    new Page<>(query.getPageNum(), query.getPageSize()),
-                    new LambdaQueryWrapper<AiSession>()
-                            .eq(AiSession::getUserId, userId)
-                            .orderByDesc(AiSession::getUpdateTime, AiSession::getId));
+        Page<AiSession> page = aiSessionMapper.selectPage(
+                new Page<>(query.getPageNum(), query.getPageSize()),
+                new LambdaQueryWrapper<AiSession>()
+                        .eq(AiSession::getUserId, userId)
+                        .orderByDesc(AiSession::getUpdateTime, AiSession::getId));
 
-            List<AiSessionVo> sessions = page.getRecords().stream().map(this::toSessionVo).toList();
-            log.info("AI会话列表查询成功，userId = {}, pageNum = {}, pageSize = {}",
-                    userId, query.getPageNum(), query.getPageSize());
-            return new PageResult(page.getTotal(), sessions);
-        } catch (RuntimeException exception) {
-            log.error("AI会话列表查询失败，userId = {}", userId);
-            throw new BizException("AI会话列表查询失败，请稍后重试");
-        }
+        List<AiSessionVo> sessions = page.getRecords().stream().map(this::toSessionVo).toList();
+        log.info("AI会话列表查询成功，userId = {}, pageNum = {}, pageSize = {}",
+                userId, query.getPageNum(), query.getPageSize());
+        return new PageResult(page.getTotal(), sessions);
     }
 
     @Override
     public PageResult listMessages(Long sessionId, AiPageQuery query) {
         Long userId = getCurrentUserId();
-        try {
-            // 查询消息前校验会话归属，防止跨用户读取历史。
-            if (!isOwnedSession(sessionId, userId)) {
-                throw new BizException("会话不存在或无权访问");
-            }
-
-            Page<AiMessage> page = aiMessageMapper.selectPage(
-                    new Page<>(query.getPageNum(), query.getPageSize()),
-                    new LambdaQueryWrapper<AiMessage>()
-                            .eq(AiMessage::getSessionId, sessionId)
-                            .orderByDesc(AiMessage::getId));
-
-            List<AiMessageVo> messages = page.getRecords().stream().map(this::toMessageVo).toList();
-            log.info("AI会话历史查询成功，userId = {}, sessionId = {}, pageNum = {}, pageSize = {}",
-                    userId, sessionId, query.getPageNum(), query.getPageSize());
-            return new PageResult(page.getTotal(), messages);
-        } catch (BizException exception) {
-            log.warn("AI会话历史查询失败，userId = {}, sessionId = {}", userId, sessionId);
-            throw exception;
-        } catch (RuntimeException exception) {
-            log.error("AI会话历史查询失败，userId = {}, sessionId = {}", userId, sessionId);
-            throw new BizException("AI会话历史查询失败，请稍后重试");
+        // 查询消息前校验会话归属，防止跨用户读取历史。
+        if (!isOwnedSession(sessionId, userId)) {
+            throw new BizException("会话不存在或无权访问");
         }
+
+        Page<AiMessage> page = aiMessageMapper.selectPage(
+                new Page<>(query.getPageNum(), query.getPageSize()),
+                new LambdaQueryWrapper<AiMessage>()
+                        .eq(AiMessage::getSessionId, sessionId)
+                        .orderByDesc(AiMessage::getId));
+
+        List<AiMessageVo> messages = page.getRecords().stream().map(this::toMessageVo).toList();
+        log.info("AI会话历史查询成功，userId = {}, sessionId = {}, pageNum = {}, pageSize = {}",
+                userId, sessionId, query.getPageNum(), query.getPageSize());
+        return new PageResult(page.getTotal(), messages);
     }
 
     private Long getCurrentUserId() {
@@ -173,22 +151,19 @@ public class AiChatServiceImpl implements AiChatService {
             session.setTitle(createTitle(userMessage.getContent()));
             session.setCreateTime(userMessage.getCreateTime());
             session.setUpdateTime(assistantMessage.getCreateTime());
-            if (aiSessionMapper.insert(session) != 1) {
-                throw new BizException("AI对话保存失败，请稍后重试");
-            }
+            aiSessionMapper.insert(session);
         }
 
         userMessage.setSessionId(session.getId());
         assistantMessage.setSessionId(session.getId());
-        if (aiMessageMapper.insert(userMessage) != 1 || aiMessageMapper.insert(assistantMessage) != 1) {
-            throw new BizException("AI对话保存失败，请稍后重试");
-        }
+        aiMessageMapper.insert(userMessage);
+        aiMessageMapper.insert(assistantMessage);
 
-        if (!newSession && aiSessionMapper.update(null, new LambdaUpdateWrapper<AiSession>()
-                .eq(AiSession::getId, session.getId())
-                .eq(AiSession::getUserId, userId)
-                .set(AiSession::getUpdateTime, assistantMessage.getCreateTime())) != 1) {
-            throw new BizException("AI对话保存失败，请稍后重试");
+        if (!newSession) {
+            aiSessionMapper.update(null, new LambdaUpdateWrapper<AiSession>()
+                    .eq(AiSession::getId, session.getId())
+                    .eq(AiSession::getUserId, userId)
+                    .set(AiSession::getUpdateTime, assistantMessage.getCreateTime()));
         }
 
         AiChatVo result = new AiChatVo();

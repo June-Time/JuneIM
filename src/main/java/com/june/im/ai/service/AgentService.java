@@ -16,7 +16,8 @@ public interface AgentService {
      *
      * @param prompt 本轮消息及可选的模型参数
      * @return 完整模型响应，包括生成结果和 Token 用量
-     * @throws BizException 模型调用失败，或工具业务异常传播到服务时抛出
+     * @throws BizException 工具调用中的参数、权限等业务错误
+     * @throws RuntimeException 模型、工具或基础设施异常，保留原始异常由调用边界处理
      */
     ChatResponse chat(Prompt prompt);
 }

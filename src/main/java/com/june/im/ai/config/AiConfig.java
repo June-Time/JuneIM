@@ -6,11 +6,14 @@ import com.june.im.ai.tool.ChatTool;
 import com.june.im.ai.tool.GroupTool;
 import com.june.im.ai.tool.TimeTool;
 import com.june.im.ai.tool.UserTool;
+import com.june.im.common.exception.BizException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.ai.deepseek.api.DeepSeekApi;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -24,6 +27,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.net.http.HttpClient;
+import java.util.List;
 
 /**
  * AI 框架基础设施。仅在 ai.enabled=true 时创建 Bean。
@@ -82,6 +86,11 @@ public class AiConfig {
         return DeepSeekChatModel.builder()
                 .deepSeekApi(deepSeekApi)
                 .defaultOptions(options)
+                // 工具异常向上传播，由全局处理器区分业务错误与系统故障。
+                .toolCallingManager(ToolCallingManager.builder()
+                        .toolExecutionExceptionProcessor(
+                                new DefaultToolExecutionExceptionProcessor(true, List.of(BizException.class)))
+                        .build())
                 // maxRetries=0 表示执行一次请求，不进行模型调用的自动重试。
                 .retryTemplate(new RetryTemplate(RetryPolicy.withMaxRetries(0)))
                 .build();
