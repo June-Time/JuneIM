@@ -58,7 +58,7 @@ public class AiChatServiceImpl implements AiChatService {
         try {
             AiSession session = sessionId == null ? null : getOwnedSession(sessionId, userId);
             ChatResponse response = agentService.chat(new Prompt(dto.getContent()));
-            String reply = getReplyContent(response);
+            String reply = response.getResult().getOutput().getText();;
             LocalDateTime assistantMessageTime = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
 
             AiMessage userMessage = createMessage(MessageType.USER.getValue(), dto.getContent(), userMessageTime);
@@ -150,17 +150,6 @@ public class AiChatServiceImpl implements AiChatService {
         return aiSessionMapper.exists(new LambdaQueryWrapper<AiSession>()
                 .eq(AiSession::getId, sessionId)
                 .eq(AiSession::getUserId, userId));
-    }
-
-    private String getReplyContent(ChatResponse response) {
-        String content = null;
-        if (response != null && response.getResult() != null && response.getResult().getOutput() != null) {
-            content = response.getResult().getOutput().getText();
-        }
-        if (!StringUtils.hasText(content)) {
-            throw new BizException("AI模型未返回有效回复，请稍后重试");
-        }
-        return content;
     }
 
     private AiMessage createMessage(String role, String content, LocalDateTime createTime) {

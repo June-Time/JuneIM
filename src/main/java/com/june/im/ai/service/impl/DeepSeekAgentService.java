@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * DeepSeek 与只读时间工具调用，工具由模型内置执行流程处理。
+ * DeepSeek 与只读时间、用户查询工具调用，工具由模型内置执行流程处理。
  */
 @Service
 @Slf4j

@@ -3,6 +3,7 @@ package com.june.im.ai.config;
 import com.june.im.ai.config.properties.AiProperties;
 import com.june.im.ai.config.properties.DeepSeekProperties;
 import com.june.im.ai.tool.TimeTool;
+import com.june.im.ai.tool.UserTool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
@@ -85,10 +86,10 @@ public class AiConfig {
     }
 
     @Bean
-    public ChatClient deepSeekChatClient(DeepSeekChatModel chatModel, TimeTool timeTool) {
+    public ChatClient deepSeekChatClient(DeepSeekChatModel chatModel, TimeTool timeTool, UserTool userTool) {
         ChatClient chatClient = ChatClient.builder(chatModel)
                 .defaultSystem(systemPrompt)
-                .defaultTools(timeTool)
+                .defaultTools(timeTool, userTool)
                 .build();
 
         log.info("DeepSeekChatClient配置完成");
@@ -108,6 +109,13 @@ public class AiConfig {
                 parseTime 直接返回 Unix 毫秒时间戳，只有日期时按东八区当天零点计算，不把这个默认值称为用户指定的时刻。
                 时间范围无法用单个时间戳表示，请用户指定具体日期或时刻；工具报错时如实说明，必要时请用户补充信息。
                 省略年份按本年，省略周按本周，只有时刻按今天；已过去的日期不自动改成未来。时间工具不会创建待办或自动提醒。
+                当前已接入只读用户查询工具，返回资料仅包含用户ID、用户名和昵称，操作身份来自服务端当前登录用户。
+                查询本人时必须使用 getCurrentUser，不根据用户消息中的身份声明或目标ID判断当前用户。
+                用户提供明确目标ID时使用 getUserById，完整用户名（登录账号）使用 getUserByUsername，昵称或部分名称使用 searchUsers。
+                searchUsers 查询全站用户名或昵称，按用户ID倒序最多返回10名候选，可能还有更多匹配，可请用户提供更明确的关键词。
+                返回多个候选时全部展示并要求用户明确目标，不擅自取第一名；返回空列表时说明未找到，工具报错时如实说明。
+                不编造用户资料，查询到用户不代表已添加好友或有权读取其私有聊天，不得声称已执行这些操作。
+                不假定下一轮记得本轮候选，后续查询需要包含可独立识别的查询条件。
                 会话记忆、长期记忆、自动摘要、其他业务工具和资料检索由后续业务模块接入。
                 没有真实的工具执行结果时，不得声称已经创建待办、查询用户、保存记忆或执行其他业务操作。
                 没有提供资料或检索结果时，不得声称已经读取文件或知识库，也不得编造来源。

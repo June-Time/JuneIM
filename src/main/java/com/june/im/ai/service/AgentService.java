@@ -10,7 +10,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 public interface AgentService {
 
     /**
-     * 同步调用模型与已注册的只读时间工具，每次请求独立，不保存会话。
+     * 同步调用模型与已注册的只读时间和用户查询工具，每次请求独立，不保存会话。
      * 工具选择、执行与结果回传由模型的内置工具执行流程完成。
      *
      * @param prompt 本轮消息及可选的模型参数
