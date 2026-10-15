@@ -1,10 +1,10 @@
 package com.june.im.ai.service.impl;
 
 import com.june.im.ai.service.AgentService;
-import com.june.im.common.context.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 /**
  * DeepSeek 与只读时间、用户、群组和聊天工具调用，工具由模型内置执行流程处理。
  * 聊天摘要由当前模型根据工具返回的记录生成，工具内部不额外调用模型。
+ * 共享 MessageChatMemoryAdvisor 按请求传入的标识使用独立的进程内会话记忆。
  */
 @Service
 @Slf4j
@@ -23,9 +24,11 @@ public class DeepSeekAgentService implements AgentService {
     private final ChatClient chatClient;
 
     @Override
-    public ChatResponse chat(Prompt prompt) {
-        ChatResponse response = chatClient.prompt(prompt).call().chatResponse();
-        log.info("DeepSeek 模型调用成功，userId = {}", UserContext.getUserId());
+    public ChatResponse chat(Prompt prompt, String conversationId) {
+        ChatResponse response = chatClient.prompt(prompt)
+                .advisors(advisors -> advisors.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .call().chatResponse();
+        log.info("DeepSeek 模型调用成功，conversationId = {}", conversationId);
         return response;
     }
 }

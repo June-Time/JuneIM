@@ -3,6 +3,7 @@ package com.june.im.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.june.im.ai.memory.MultiSessionChatMemory;
 import com.june.im.ai.service.AgentService;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * AI 对话业务：用户会话隔离、同步模型调用与原始历史保存。
@@ -47,6 +49,7 @@ public class AiChatServiceImpl implements AiChatService {
     private final AiSessionMapper aiSessionMapper;
     private final AiMessageMapper aiMessageMapper;
     private final AgentService agentService;
+    private final MultiSessionChatMemory chatMemory;
 
     @Override
     public AiChatVo chat(AiChatDto dto) {
@@ -55,19 +58,33 @@ public class AiChatServiceImpl implements AiChatService {
         Long sessionId = dto.getSessionId();
 
         AiSession session = sessionId == null ? null : getOwnedSession(sessionId, userId);
-        ChatResponse response = agentService.chat(new Prompt(dto.getContent()));
-        String reply = response.getResult().getOutput().getText();
-        LocalDateTime assistantMessageTime = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        String conversationId = sessionId == null
+                ? userId + ":new:" + UUID.randomUUID()
+                : userId + ":" + sessionId;
+        AiChatVo result;
+        try {
+            ChatResponse response = agentService.chat(new Prompt(dto.getContent()), conversationId);
+            String reply = response.getResult().getOutput().getText();
+            LocalDateTime assistantMessageTime = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
 
-        AiMessage userMessage = createMessage(MessageType.USER.getValue(), dto.getContent(), userMessageTime);
-        AiMessage assistantMessage = createMessage(MessageType.ASSISTANT.getValue(), reply, assistantMessageTime);
+            AiMessage userMessage = createMessage(MessageType.USER.getValue(), dto.getContent(), userMessageTime);
+            AiMessage assistantMessage = createMessage(MessageType.ASSISTANT.getValue(), reply, assistantMessageTime);
 
-        // 模型请求结束后才开启事务，数据库提交后再返回对话结果。
-        AiChatService proxy = (AiChatService) AopContext.currentProxy();
-        AiChatVo result = proxy.saveChat(session, userId, userMessage, assistantMessage);
+            // 模型请求结束后才开启事务；代理返回时事务已提交。
+            AiChatService proxy = (AiChatService) AopContext.currentProxy();
+            result = proxy.saveChat(session, userId, userMessage, assistantMessage);
+        } catch (RuntimeException exception) {
+            // Advisor 已追加的内容无法随数据库回滚，失败时清空整个会话记忆。
+            chatMemory.clear(conversationId);
+            throw exception;
+        }
+
+        if (sessionId == null) {
+            chatMemory.move(conversationId, userId + ":" + result.getSessionId());
+        }
 
         log.info("AI对话保存成功，userId = {}, sessionId = {}, userMessageId = {}, assistantMessageId = {}",
-                userId, result.getSessionId(), userMessage.getId(), assistantMessage.getId());
+                userId, result.getSessionId(), result.getUserMessage().getId(), result.getAssistantMessage().getId());
         return result;
     }
 
