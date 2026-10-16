@@ -1,26 +1,25 @@
 package com.june.im.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.june.im.ai.tool.file.FileUploadMemory;
 import com.june.im.common.constant.FileConstant;
+import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
+import com.june.im.common.exception.constant.ErrorConstant;
 import com.june.im.common.util.MinioUtil;
-import com.june.im.config.properties.MinioProperties;
 import com.june.im.entity.File;
 import com.june.im.mapper.FileMapper;
 import com.june.im.service.FileService;
-import io.minio.BucketExistsArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.SetBucketPolicyArgs;
-import io.minio.errors.*;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 
 @Service
@@ -29,6 +28,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
     @Resource
     private MinioUtil minioUtil;
+
+    @Resource
+    private FileUploadMemory fileUploadMemory;
 
     @PostConstruct
     private void init() {
@@ -41,8 +43,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
 
     @Override
     public String upload(MultipartFile file) {
+        Long userId = UserContext.getUserId();
+        String fileName = file.getOriginalFilename();
 
-        if (file.getOriginalFilename().length() > FileConstant.MAX_FILE_NAME_LENGTH){
+        if (fileName.length() > FileConstant.MAX_FILE_NAME_LENGTH){
             throw new BizException("文件名长度不能超过66个字");
         }
 
@@ -50,38 +54,38 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
             throw new BizException("文件大小不能大于10M");
         }
 
-        try {
-            // 通过md5判断文件是否已存在, 如果存在则返回文件路径
-            String md5 = DigestUtils.md5DigestAsHex(file.getInputStream());
-            File existFile = lambdaQuery().eq(File::getMd5, md5).one();
-
-            if (existFile != null){
-                return existFile.getFilePath();
-            }
-
-            // 上传文件到minio
-            String filePath = minioUtil.upload(file, FileConstant.FILE_PATH);
-
-            if (filePath == null){
-                throw new BizException("上传文件失败");
-            }
-
-            filePath = minioUtil.generateUrl(filePath);
-
-            File saveFile = File.builder()
-                    .fileName(file.getOriginalFilename())
-                    .filePath(filePath)
-                    .fileSize(file.getSize())
-                    .md5(md5)
-                    .uploadTime(LocalDateTime.now())
-                    .build();
-
-            save(saveFile);
-
-            return filePath;
+        String md5;
+        try (InputStream inputStream = file.getInputStream()) {
+            md5 = DigestUtils.md5DigestAsHex(inputStream);
         } catch (IOException e) {
             throw new BizException("上传文件失败");
         }
+
+        // 秒传也登记本次用户、原始文件名与上传时间，不沿用首次上传者的资料。
+        File existFile = lambdaQuery().eq(File::getMd5, md5).one();
+        if (existFile != null) {
+            fileUploadMemory.add(userId, fileName, existFile.getFilePath(), file.getSize());
+            return existFile.getFilePath();
+        }
+
+        String filePath = minioUtil.upload(file, FileConstant.FILE_PATH);
+        if (filePath == null) {
+            throw new BizException("上传文件失败");
+        }
+        filePath = minioUtil.generateUrl(filePath);
+
+        File saveFile = File.builder()
+                .fileName(fileName)
+                .filePath(filePath)
+                .fileSize(file.getSize())
+                .md5(md5)
+                .uploadTime(LocalDateTime.now())
+                .build();
+        if (!save(saveFile)) {
+            throw new IllegalStateException("文件记录保存失败");
+        }
+        fileUploadMemory.add(userId, fileName, filePath, file.getSize());
+        return filePath;
     }
 
 }
