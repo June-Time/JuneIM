@@ -9,6 +9,7 @@ import com.june.im.common.constant.CacheKey;
 import com.june.im.common.constant.RedisKey;
 import com.june.im.common.constant.StatusConstant;
 import com.june.im.common.context.UserContext;
+import com.june.im.common.exception.BizException;
 import com.june.im.common.result.PageResult;
 import com.june.im.dto.FriendApplicationDto;
 import com.june.im.dto.FriendApplicationHandleDto;
@@ -88,6 +89,14 @@ public class FriendApplicationServiceImpl extends ServiceImpl<FriendApplicationM
         Long userId = UserContext.getUserId();
         Long applicantId = friendApplicationHandleDto.getApplicantId();
         Integer status = friendApplicationHandleDto.getStatus();
+
+        boolean exist = lambdaQuery().eq(FriendApplication::getApplicantId, applicantId)
+                .eq(FriendApplication::getReceiverId, userId)
+                .exists();
+
+        if (!exist) {
+            throw new BizException("好友申请不存在");
+        }
 
         lambdaUpdate().eq(FriendApplication::getApplicantId, applicantId)
                 .eq(FriendApplication::getReceiverId, userId)
