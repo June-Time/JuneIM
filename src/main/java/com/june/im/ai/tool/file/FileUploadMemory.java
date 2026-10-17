@@ -39,9 +39,9 @@ public class FileUploadMemory {
             List<UploadedFile> activeFiles = uploads.stream()
                     .filter(file -> file.uploadTime().isAfter(cutoff))
                     .toList();
-            return activeFiles;
+            return activeFiles.isEmpty() ? null : activeFiles;
         });
-        return files;
+        return files == null ? List.of() : files;
     }
 
     public record UploadedFile(String fileName, String fileUrl, Long fileSize, LocalDateTime uploadTime) {
