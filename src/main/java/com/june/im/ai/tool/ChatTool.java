@@ -1,7 +1,7 @@
 package com.june.im.ai.tool;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.june.im.ai.tool.chat.AiChatMessage;
+import com.june.im.ai.tool.model.AiChatMessage;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.common.exception.constant.ErrorConstant;

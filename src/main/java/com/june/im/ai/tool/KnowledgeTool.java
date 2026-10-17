@@ -4,7 +4,7 @@ import com.june.im.ai.knowledge.VectorStoreService;
 import com.june.im.ai.knowledge.WordDocumentProcessor;
 import com.june.im.ai.tool.file.FileUploadMemory;
 import com.june.im.ai.tool.file.FileUploadMemory.UploadedFile;
-import com.june.im.ai.tool.knowledge.AiKnowledgeChunk;
+import com.june.im.ai.tool.model.AiKnowledgeChunk;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.common.exception.constant.ErrorConstant;

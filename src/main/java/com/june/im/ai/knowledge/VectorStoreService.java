@@ -2,7 +2,7 @@ package com.june.im.ai.knowledge;
 
 import cn.hutool.crypto.digest.DigestUtil;
 import com.june.im.ai.config.properties.AiKnowledgeProperties;
-import com.june.im.ai.tool.knowledge.AiKnowledgeChunk;
+import com.june.im.ai.tool.model.AiKnowledgeChunk;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;

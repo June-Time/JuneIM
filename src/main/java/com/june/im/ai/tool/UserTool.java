@@ -1,6 +1,6 @@
 package com.june.im.ai.tool;
 
-import com.june.im.ai.tool.user.AiUserInfo;
+import com.june.im.ai.tool.model.AiUserInfo;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.common.exception.constant.ErrorConstant;

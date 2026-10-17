@@ -1,6 +1,6 @@
 package com.june.im.ai.tool;
 
-import com.june.im.ai.tool.file.AiFileInfo;
+import com.june.im.ai.tool.model.AiFileInfo;
 import com.june.im.ai.tool.file.FileUploadMemory;
 import com.june.im.ai.tool.file.FileUploadMemory.UploadedFile;
 import com.june.im.common.context.UserContext;

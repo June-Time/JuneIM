@@ -1,4 +1,4 @@
-package com.june.im.ai.tool.knowledge;
+package com.june.im.ai.tool.model;
 
 /**
  * 知识库检索片段；序号从 1 开始，不代表 Word 页码。

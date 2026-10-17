@@ -49,9 +49,6 @@ public class WordDocumentProcessor {
             throw new BizException("Word 文件没有可入库的正文文本");
         }
         List<Document> chunks = textSplitter.apply(List.of(new Document(text.toString())));
-        if (chunks.isEmpty()) {
-            throw new BizException("Word 文件没有可入库的正文文本");
-        }
         return chunks;
     }
 
