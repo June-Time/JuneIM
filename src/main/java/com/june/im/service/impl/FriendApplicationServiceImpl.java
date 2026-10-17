@@ -15,12 +15,11 @@ import com.june.im.dto.FriendApplicationHandleDto;
 import com.june.im.entity.Friend;
 import com.june.im.entity.FriendApplication;
 import com.june.im.mapper.FriendApplicationMapper;
-import com.june.im.mapper.FriendMapper;
 import com.june.im.service.FriendApplicationService;
 import com.june.im.service.FriendService;
 import com.june.im.vo.FriendApplicationVo;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cache.annotation.CacheConfig;
@@ -34,13 +33,10 @@ import java.util.List;
 
 @Service
 @CacheConfig(cacheNames = CacheKey.CACHE_FRIEND)
+@RequiredArgsConstructor
 public class FriendApplicationServiceImpl extends ServiceImpl<FriendApplicationMapper, FriendApplication> implements FriendApplicationService {
 
-    @Resource
-    private FriendMapper friendMapper;
-
-    @Resource
-    private FriendService friendService;
+    private final FriendService friendService;
 
     /**
      * 申请添加好友

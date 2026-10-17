@@ -14,7 +14,7 @@ import com.june.im.entity.User;
 import com.june.im.mapper.UserMapper;
 import com.june.im.service.UserService;
 import com.june.im.vo.UserVo;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
@@ -24,10 +24,10 @@ import java.util.List;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
-    @Resource
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
     /**
      * 根据id查询用户信息

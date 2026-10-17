@@ -18,7 +18,7 @@ import com.june.im.mapper.UserMapper;
 import com.june.im.service.GroupMemberService;
 import com.june.im.service.GroupService;
 import com.june.im.vo.GroupMemberVo;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cache.annotation.CacheConfig;
@@ -35,13 +35,12 @@ import java.util.stream.Collectors;
 
 @Service
 @CacheConfig(cacheNames = CacheKey.CACHE_GROUP_MEMBER)
+@RequiredArgsConstructor
 public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, GroupMember> implements GroupMemberService {
 
-    @Resource
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
-    @Resource
-    private GroupService groupService;
+    private final GroupService groupService;
 
     /**
      * 添加群成员

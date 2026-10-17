@@ -5,16 +5,16 @@ import com.june.im.common.result.Result;
 import com.june.im.service.FriendService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/friend")
 @Tag(name = "好友相关接口")
+@RequiredArgsConstructor
 public class FriendController {
 
-    @Resource
-    private FriendService friendService;
+    private final FriendService friendService;
 
     @GetMapping("/list")
     @Operation(summary = "分页获取好友列表")

@@ -17,7 +17,7 @@ import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.stream.ChunkedWriteHandler;
 import io.netty.handler.timeout.IdleStateHandler;
 import io.netty.util.concurrent.*;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -33,6 +33,7 @@ import java.util.concurrent.TimeoutException;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class WebSocketServer implements NettyServer{
 
     //TODO port 暂时规定为8090
@@ -42,14 +43,11 @@ public class WebSocketServer implements NettyServer{
     private EventLoopGroup workerGroup;
     private EventExecutorGroup businessGroup;
 
-    @Resource
-    private ProcessorFactory processorFactory;
+    private final ProcessorFactory processorFactory;
 
-    @Resource
-    private ConnectManager connectManager;
+    private final ConnectManager connectManager;
 
-    @Resource
-    private RedisTemplate redisTemplate;
+    private final RedisTemplate redisTemplate;
 
     @Override
     public void start(){

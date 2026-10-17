@@ -10,18 +10,18 @@ import com.june.im.vo.RefreshVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "登录相关接口")
+@RequiredArgsConstructor
 public class LoginController {
 
-    @Resource
-    private LoginService loginService;
+    private final LoginService loginService;
 
     @PostMapping("/login")
     @Operation(summary = "用户登录")

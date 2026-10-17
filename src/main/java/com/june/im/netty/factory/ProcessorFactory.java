@@ -4,17 +4,16 @@ import com.june.im.model.message.MessageType;
 import com.june.im.netty.processor.AbstractMessageProcessor;
 import com.june.im.netty.processor.HeartbeatProcessor;
 import com.june.im.netty.processor.LoginMessageProcessor;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class ProcessorFactory {
 
-    @Resource
-    private LoginMessageProcessor loginMessageProcessor;
+    private final LoginMessageProcessor loginMessageProcessor;
 
-    @Resource
-    private HeartbeatProcessor heartbeatProcessor;
+    private final HeartbeatProcessor heartbeatProcessor;
 
     public AbstractMessageProcessor createProcessor(Integer type){
         MessageType messageType = MessageType.fromCode(type);

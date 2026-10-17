@@ -6,14 +6,13 @@ import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.dto.PrivateMessageDto;
 import com.june.im.mapper.PrivateMessageMapper;
-import com.june.im.mapper.UserMapper;
 import com.june.im.model.message.MessageStatusType;
 import com.june.im.entity.PrivateMessage;
 import com.june.im.model.message.MessageType;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.service.FriendService;
 import com.june.im.service.PrivateMessageService;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.BeanUtils;
@@ -27,16 +26,12 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper, PrivateMessage> implements PrivateMessageService {
 
-    @Resource
-    private UserMapper userMapper;
+    private final FriendService friendService;
 
-    @Resource
-    private FriendService friendService;
-
-    @Resource
-    private RabbitTemplate rabbitTemplate;
+    private final RabbitTemplate rabbitTemplate;
 
     /**
      * 发送私聊消息

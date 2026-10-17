@@ -9,8 +9,8 @@ import com.june.im.service.GroupMemberService;
 import com.june.im.vo.GroupVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,10 +18,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/group/member")
 @Tag(name = "群成员相关接口")
+@RequiredArgsConstructor
 public class GroupMemberController {
 
-    @Resource
-    private GroupMemberService groupMemberService;
+    private final GroupMemberService groupMemberService;
 
     @PostMapping
     @Operation(summary = "添加群成员")

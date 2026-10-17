@@ -10,7 +10,7 @@ import com.june.im.model.message.MessageType;
 import com.june.im.model.message.SendMessage;
 import com.june.im.netty.manager.ConnectManager;
 import io.netty.channel.ChannelHandlerContext;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
@@ -19,16 +19,14 @@ import java.util.concurrent.TimeUnit;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class LoginMessageProcessor extends AbstractMessageProcessor<LoginMessage> {
 
-    @Resource
-    private JwtUtil jwtUtil;
+    private final JwtUtil jwtUtil;
 
-    @Resource
-    private RedisTemplate redisTemplate;
+    private final RedisTemplate redisTemplate;
 
-    @Resource
-    private ConnectManager connectManager;
+    private final ConnectManager connectManager;
 
     /**
      * 处理登录信息

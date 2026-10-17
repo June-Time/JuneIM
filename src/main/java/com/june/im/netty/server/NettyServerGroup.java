@@ -1,7 +1,6 @@
 package com.june.im.netty.server;
 
 import jakarta.annotation.PreDestroy;
-import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.CommandLineRunner;

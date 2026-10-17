@@ -8,7 +8,6 @@ import com.june.im.model.message.ReceiveMessage;
 import com.june.im.model.message.ResultMessage;
 import com.june.im.model.message.ResultMessageCode;
 import com.june.im.service.PrivateMessageService;
-import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;

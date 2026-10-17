@@ -11,7 +11,7 @@ import com.june.im.entity.File;
 import com.june.im.mapper.FileMapper;
 import com.june.im.service.FileService;
 import jakarta.annotation.PostConstruct;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
@@ -24,13 +24,12 @@ import java.time.LocalDateTime;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements FileService {
 
-    @Resource
-    private MinioUtil minioUtil;
+    private final MinioUtil minioUtil;
 
-    @Resource
-    private FileUploadMemory fileUploadMemory;
+    private final FileUploadMemory fileUploadMemory;
 
     @PostConstruct
     private void init() {

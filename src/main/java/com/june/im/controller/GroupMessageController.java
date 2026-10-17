@@ -6,8 +6,8 @@ import com.june.im.entity.GroupMessage;
 import com.june.im.service.GroupMessageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,10 +21,10 @@ import java.util.Map;
 @RestController
 @RequestMapping("/message/group")
 @Tag(name = "群聊消息相关接口")
+@RequiredArgsConstructor
 public class GroupMessageController {
 
-    @Resource
-    private GroupMessageService groupMessageService;
+    private final GroupMessageService groupMessageService;
 
     @PostMapping
     @Operation(summary = "发送群聊消息")

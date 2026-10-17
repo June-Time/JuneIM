@@ -8,17 +8,17 @@ import com.june.im.service.GroupService;
 import com.june.im.vo.GroupVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/group")
 @Tag(name = "群聊相关接口")
+@RequiredArgsConstructor
 public class GroupController {
 
-    @Resource
-    private GroupService groupService;
+    private final GroupService groupService;
 
     @PostMapping()
     @Operation(summary = "创建群聊")

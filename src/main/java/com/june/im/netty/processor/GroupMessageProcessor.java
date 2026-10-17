@@ -10,7 +10,7 @@ import com.june.im.model.message.ResultMessageCode;
 import com.june.im.model.message.SendMessage;
 import com.june.im.netty.manager.ConnectManager;
 import io.netty.channel.Channel;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -22,13 +22,12 @@ import java.util.List;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class GroupMessageProcessor extends AbstractMessageProcessor<ReceiveMessage<GroupMessage>>{
 
-    @Resource
-    private ConnectManager connectManager;
+    private final ConnectManager connectManager;
 
-    @Resource
-    private RabbitTemplate rabbitTemplate;
+    private final RabbitTemplate rabbitTemplate;
 
     @Override
     @RabbitListener(queues = RabbitMqConstant.GROUP_MESSAGE_QUEUE)

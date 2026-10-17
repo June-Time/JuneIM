@@ -8,7 +8,7 @@ import com.june.im.model.message.HeartbeatMessage;
 import com.june.im.model.message.MessageType;
 import com.june.im.model.message.SendMessage;
 import io.netty.channel.ChannelHandlerContext;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
@@ -17,10 +17,10 @@ import java.util.concurrent.TimeUnit;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class HeartbeatProcessor extends AbstractMessageProcessor<HeartbeatMessage> {
 
-    @Resource
-    private RedisTemplate redisTemplate;
+    private final RedisTemplate redisTemplate;
 
     /**
      * 处理心跳消息

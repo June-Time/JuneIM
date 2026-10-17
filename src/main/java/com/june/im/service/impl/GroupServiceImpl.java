@@ -21,7 +21,6 @@ import com.june.im.mapper.UserMapper;
 import com.june.im.service.GroupMemberService;
 import com.june.im.service.GroupService;
 import com.june.im.vo.GroupVo;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.beans.BeanUtils;
@@ -43,18 +42,22 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
 
     private static final int SEARCH_LIMIT = 10;
 
-    @Resource
-    private GroupMemberMapper groupMemberMapper;
+    private final GroupMemberMapper groupMemberMapper;
 
-    @Resource
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
-    @Resource
-    private CacheManager cacheManager;
+    private final CacheManager cacheManager;
 
-    @Lazy
-    @Resource
-    private GroupMemberService groupMemberService;
+    private final GroupMemberService groupMemberService;
+
+    // 在构造器参数上保留延迟注入，避免与 GroupMemberServiceImpl 形成构造器循环依赖。
+    public GroupServiceImpl(GroupMemberMapper groupMemberMapper, UserMapper userMapper,
+                            CacheManager cacheManager, @Lazy GroupMemberService groupMemberService) {
+        this.groupMemberMapper = groupMemberMapper;
+        this.userMapper = userMapper;
+        this.cacheManager = cacheManager;
+        this.groupMemberService = groupMemberService;
+    }
 
     /**
      * 创建群组

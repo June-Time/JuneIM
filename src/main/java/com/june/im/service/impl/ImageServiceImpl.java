@@ -9,7 +9,7 @@ import com.june.im.entity.Image;
 import com.june.im.mapper.ImageMapper;
 import com.june.im.service.ImageService;
 import com.june.im.vo.ImageVo;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -19,10 +19,10 @@ import java.awt.image.BufferedImage;
 import java.time.LocalDateTime;
 
 @Service
+@RequiredArgsConstructor
 public class ImageServiceImpl extends ServiceImpl<ImageMapper, Image> implements ImageService {
 
-    @Resource
-    private MinioUtil minioUtil;
+    private final MinioUtil minioUtil;
 
     @Override
     public ImageVo upload(MultipartFile file) {

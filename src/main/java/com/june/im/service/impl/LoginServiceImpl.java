@@ -19,7 +19,7 @@ import com.june.im.netty.manager.ConnectManager;
 import com.june.im.service.LoginService;
 import com.june.im.vo.LoginVo;
 import com.june.im.vo.RefreshVo;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -29,19 +29,16 @@ import java.time.LocalDateTime;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class LoginServiceImpl implements LoginService {
 
-    @Resource
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
-    @Resource
-    private JwtUtil jwtUtil;
+    private final JwtUtil jwtUtil;
 
-    @Resource
-    private RedisTemplate redisTemplate;
+    private final RedisTemplate redisTemplate;
 
-    @Resource
-    private ConnectManager connectManager;
+    private final ConnectManager connectManager;
 
     /**
      * 登录

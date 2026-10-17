@@ -4,7 +4,7 @@ import cn.hutool.core.util.IdUtil;
 import com.june.im.common.exception.BizException;
 import com.june.im.config.properties.MinioProperties;
 import io.minio.*;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -14,13 +14,12 @@ import java.io.InputStream;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class MinioUtil {
 
-    @Resource
-    private MinioClient minioClient;
+    private final MinioClient minioClient;
 
-    @Resource
-    private MinioProperties minioProperties;
+    private final MinioProperties minioProperties;
 
     /**
      * 判断bucket是否存在
