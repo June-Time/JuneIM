@@ -1,6 +1,7 @@
 package com.june.im.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.CacheKey;
@@ -86,6 +87,12 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
         Long groupId = groupMemberQuery.getGroupId();
         int pageNum = groupMemberQuery.getPageNum();
         int pageSize = groupMemberQuery.getPageSize();
+
+        boolean exist = isMember(groupId, UserContext.getUserId());
+
+        if (!exist){
+            throw new BizException("您不是该群成员，无权限查看");
+        }
 
         Page<GroupMember> page = new Page<>(pageNum, pageSize);
         Page<GroupMember> groupMemberPage = lambdaQuery()
@@ -205,5 +212,12 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
         return new PageResult(groupMemberVoPage.getTotal(), groupMemberVoList);
     }
 
+    @Override
+    @Cacheable(key = "'is_member:' + #groupId + ':' + #userId")
+    public boolean isMember(Long groupId, Long userId) {
+        return exists(Wrappers.<GroupMember>lambdaQuery()
+                .eq(GroupMember::getGroupId, groupId)
+                .eq(GroupMember::getUserId, userId));
+    }
 
 }

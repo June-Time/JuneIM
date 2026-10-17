@@ -28,4 +28,6 @@ public interface GroupMemberService extends IService<GroupMember> {
     List<Long> getGroupIdList(Long userId);
 
     PageResult listByUserId(int pageNum, int pageSize);
+
+    boolean isMember(Long groupId, Long userId);
 }

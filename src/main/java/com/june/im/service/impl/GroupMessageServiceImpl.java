@@ -1,10 +1,12 @@
 package com.june.im.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.RabbitMqConstant;
 import com.june.im.common.constant.RedisKey;
 import com.june.im.common.context.UserContext;
 import com.june.im.dto.GroupMessageDto;
+import com.june.im.entity.GroupMember;
 import com.june.im.entity.GroupMessage;
 import com.june.im.mapper.GroupMessageMapper;
 import com.june.im.model.message.MessageStatusType;
@@ -46,6 +48,11 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     public void send(GroupMessageDto groupMessageDto) {
         Long userId = UserContext.getUserId();
         LocalDateTime now = LocalDateTime.now();
+
+        boolean exist = groupMemberService.isMember(groupMessageDto.getGroupId(), userId);
+        if (!exist) {
+            throw new RuntimeException("您不是该群成员, 无权限发送群消息");
+        }
 
         GroupMessage groupMessage = new GroupMessage();
         BeanUtils.copyProperties(groupMessageDto, groupMessage);
@@ -137,6 +144,11 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     @Override
     public void read(Long groupId, LocalDateTime lastReadTime) {
         Long userId = UserContext.getUserId();
+
+        boolean exist = groupMemberService.isMember(groupId, userId);
+        if (!exist) {
+            throw new RuntimeException("您不是该群成员, 无权限标记群消息已读");
+        }
 
         // 保存最后已读消息时间
         String key = RedisKey.GROUP_MESSAGE_READ_TIME + groupId;
