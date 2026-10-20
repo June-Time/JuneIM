@@ -89,7 +89,10 @@ public class NettyChannelHandler extends SimpleChannelInboundHandler<SendMessage
         Long userId = ctx.channel().attr(ChannelAttrKey.USER_ID).get();
 
         // 删除用户与通道的绑定
-        connectManager.remove(userId);
+        Long generatedChannelId = ctx.channel().attr(ChannelAttrKey.CHANNEL_ID).get();
+        if (generatedChannelId != null) {
+            connectManager.removeChannel(generatedChannelId);
+        }
 
         // TODO redis销毁顺序问题
         try {

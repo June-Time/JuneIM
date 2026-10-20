@@ -42,7 +42,7 @@ public class GroupMessageProcessor extends AbstractMessageProcessor<ReceiveMessa
 
         for (Long receiverId : receiverIdList) {
             try {
-                Channel channel = connectManager.getChannel(receiverId);
+                Channel channel = connectManager.getChannelByUserId(receiverId);
 
                 // 发送消息
                 if (channel != null) {

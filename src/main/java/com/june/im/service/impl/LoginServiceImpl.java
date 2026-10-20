@@ -133,7 +133,7 @@ public class LoginServiceImpl implements LoginService {
 
         // 删除心跳及解绑用户与频道关系
         redisTemplate.delete(RedisKey.HEARTBEAT_KEY + userId);
-        connectManager.remove(userId);
+        connectManager.removeUser(userId);
 
         log.info("用户登出成功, userId = {}", userId);
     }

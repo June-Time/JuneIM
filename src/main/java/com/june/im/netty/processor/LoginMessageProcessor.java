@@ -60,14 +60,14 @@ public class LoginMessageProcessor extends AbstractMessageProcessor<LoginMessage
                 TimeUnit.SECONDS);
 
         // 绑定用户和通道信息
-        connectManager.bind(userId, ctx.channel());
+        long generatedChannelId = connectManager.bind(userId, ctx.channel());
 
         SendMessage<Object> nettyMessage = SendMessage.builder()
                 .type(MessageType.LOGIN.code())
                 .build();
         ctx.channel().writeAndFlush(nettyMessage);
 
-        log.info("用户登录信息接收成功, channelId = {}, userId = {}", channelId, userId);
+        log.info("用户登录信息接收成功, channelId = {}, userId = {}", generatedChannelId, userId);
     }
 
     @Override

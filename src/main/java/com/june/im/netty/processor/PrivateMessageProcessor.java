@@ -33,7 +33,7 @@ public class PrivateMessageProcessor extends AbstractMessageProcessor<ReceiveMes
         // 结果消息的状态码，默认为成功
         Integer code = ResultMessageCode.SUCCESS.code();
         try {
-            Channel channel = connectManager.getChannel(receiverId);
+            Channel channel = connectManager.getChannelByUserId(receiverId);
 
             if (channel != null) {
                 // 发送消息
