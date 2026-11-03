@@ -193,19 +193,18 @@ CREATE TABLE IF NOT EXISTS `im_group_message` (
 
 
 -- ---------------------------------------------------------------- 1.8 文件表
--- md5 唯一索引用于「秒传」去重，但代码是「先查后插」，并发下会撞唯一键。
--- 已知缺陷：本表无 uploader_id，无法追溯上传者；且 md5 命中即返回他人
--- 已上传的同一文件路径，跨用户归属语义不成立。
+-- md5 用于内容去重，user_id 用于记录每个用户的上传归属和上传时间。
 CREATE TABLE IF NOT EXISTS `im_file` (
     `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '文件主键ID',
+    `user_id`     BIGINT       NOT NULL                COMMENT '上传用户ID',
     `file_name`   VARCHAR(255) NOT NULL                COMMENT '原始文件名',
     `file_path`   VARCHAR(512) NOT NULL                COMMENT '文件访问路径或URL',
     `file_size`   BIGINT       NOT NULL                COMMENT '文件大小，单位字节',
     `md5`         CHAR(32)     NOT NULL                COMMENT '文件MD5，用于去重',
     `upload_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_md5` (`md5`),
-    KEY `idx_upload_time` (`upload_time`)
+    UNIQUE KEY `uk_user_md5` (`user_id`, `md5`),
+    KEY `idx_user_upload_time` (`user_id`, `upload_time`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_general_ci COMMENT ='文件表';
