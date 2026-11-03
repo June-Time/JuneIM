@@ -5,13 +5,9 @@ target/
 deploy
 db-past
 md
-context
 test
 work
 docs
-!docs/
-docs/*
-!docs/项目拆分与运行测试指南.md
 db
 
 ### STS ###
