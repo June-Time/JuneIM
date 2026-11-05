@@ -11,12 +11,13 @@ import com.june.im.entity.PrivateMessage;
 import com.june.im.model.message.MessageType;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.service.FriendService;
+import com.june.im.service.OutboxService;
 import com.june.im.service.PrivateMessageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
 
     private final FriendService friendService;
 
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxService outboxService;
 
     /**
      * 发送私聊消息
@@ -39,6 +40,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
      * @param privateMessageDto 私聊消息
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void send(PrivateMessageDto privateMessageDto) {
         Long senderId = UserContext.getUserId();
         Long receiverId = privateMessageDto.getReceiverId();
@@ -53,7 +55,9 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         privateMessage.setStatus(MessageStatusType.UNREAD.code());
         privateMessage.setSendTime(LocalDateTime.now());
 
-        this.save(privateMessage);
+        if (!this.save(privateMessage)) {
+            throw new IllegalStateException("私聊消息保存失败");
+        }
 
         List<Long> receiverIdList = new ArrayList<>();
         receiverIdList.add(receiverId);
@@ -63,14 +67,10 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 .data(privateMessage)
                 .build();
 
-        // 发送消息到消息队列
-        rabbitTemplate.convertAndSend(
-                RabbitMqConstant.EXCHANGE_TOPIC_NAME,
-                RabbitMqConstant.PRIVATE_MESSAGE_ROUTING_KEY,
-                receiveMessage
-        );
+        outboxService.enqueue(privateMessage.getId(), receiveMessage,
+                RabbitMqConstant.EXCHANGE_TOPIC_NAME, RabbitMqConstant.PRIVATE_MESSAGE_ROUTING_KEY);
 
-        log.info("发送私聊消息成功, senderId = {}, receiverId = {}", senderId, receiverId);
+        log.info("私聊消息已保存，等待投递, senderId = {}, receiverId = {}", senderId, receiverId);
     }
 
     /**

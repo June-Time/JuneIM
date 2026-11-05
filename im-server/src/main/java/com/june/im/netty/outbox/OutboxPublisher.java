@@ -1,0 +1,89 @@
+package com.june.im.netty.outbox;
+
+import com.june.im.entity.MessageOutbox;
+import com.june.im.mapper.MessageOutboxMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class OutboxPublisher {
+    private final MessageOutboxMapper mapper;
+    private final RabbitTemplate rabbitTemplate;
+    private final com.june.im.config.properties.OutboxProperties properties;
+
+    /** 每次 Mapper 调用独立提交，绝不在等待网络确认时占用数据库事务。 */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void publish(Long id) {
+        String token = UUID.randomUUID().toString();
+        if (mapper.claim(id, token, properties.getLeaseSeconds()) != 1) {
+            return;
+        }
+        MessageOutbox outbox = mapper.selectById(id);
+        if (outbox == null || !token.equals(outbox.getLockToken())) {
+            return;
+        }
+
+        String failure;
+        try {
+            MessageProperties messageProperties = new MessageProperties();
+            messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+            messageProperties.setContentEncoding(StandardCharsets.UTF_8.name());
+            messageProperties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+            messageProperties.setMessageId(id.toString());
+            Message message = new Message(outbox.getPayload().getBytes(StandardCharsets.UTF_8), messageProperties);
+            CorrelationData correlation = new CorrelationData(id + ":" + token);
+            rabbitTemplate.send(outbox.getExchangeName(), outbox.getRoutingKey(), message, correlation);
+            CorrelationData.Confirm confirm = correlation.getFuture()
+                    .get(properties.getConfirmTimeoutMs(), TimeUnit.MILLISECONDS);
+            // Spring AMQP 在完成 confirm future 前设置 returned；ACK 也可能伴随 NO_ROUTE。
+            if (correlation.getReturned() != null) {
+                failure = "Broker returned message, replyCode=" + correlation.getReturned().getReplyCode();
+            } else if (!confirm.ack()) {
+                failure = "Broker NACK";
+            } else {
+                failure = null;
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            failure = "Publisher interrupted; delivery outcome unknown";
+        } catch (TimeoutException exception) {
+            failure = "Publisher confirm timed out; delivery outcome unknown";
+        } catch (RuntimeException | java.util.concurrent.ExecutionException exception) {
+            // 不保存供应方异常正文，避免消息内容或连接凭据进入日志和本地消息表。
+            failure = "Publish failed: " + exception.getClass().getSimpleName();
+        }
+
+        if (failure != null) {
+            long delay = retryDelaySeconds(outbox.getAttemptCount());
+            if (mapper.retryLater(id, token, delay, failure) == 1) {
+                log.warn("本地消息发布待重试, id = {}, attempt = {}, delaySeconds = {}, reason = {}",
+                        id, outbox.getAttemptCount(), delay, failure);
+            }
+            return;
+        }
+
+        // 确认成功后的数据库写入失败时保持 SENDING，由租约恢复；不提前当作发送失败。
+        if (mapper.markSent(id, token) == 1) {
+            log.info("本地消息发布成功, id = {}, attempt = {}", id, outbox.getAttemptCount());
+        }
+    }
+
+    static long retryDelaySeconds(int attemptCount) {
+        return Math.min(60L, 1L << Math.min(6, Math.max(0, attemptCount - 1)));
+    }
+}

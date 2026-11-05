@@ -1,12 +1,10 @@
 package com.june.im.service.impl;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.RabbitMqConstant;
 import com.june.im.common.constant.RedisKey;
 import com.june.im.common.context.UserContext;
 import com.june.im.dto.GroupMessageDto;
-import com.june.im.entity.GroupMember;
 import com.june.im.entity.GroupMessage;
 import com.june.im.mapper.GroupMessageMapper;
 import com.june.im.model.message.MessageStatusType;
@@ -14,14 +12,14 @@ import com.june.im.model.message.MessageType;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.service.GroupMemberService;
 import com.june.im.service.GroupMessageService;
+import com.june.im.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.lang.annotation.Retention;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +33,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
 
     private final GroupMemberService groupMemberService;
 
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxService outboxService;
 
     private final RedisTemplate redisTemplate;
 
@@ -45,6 +43,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
      * @param groupMessageDto 群消息信息
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void send(GroupMessageDto groupMessageDto) {
         Long userId = UserContext.getUserId();
         LocalDateTime now = LocalDateTime.now();
@@ -60,11 +59,13 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         groupMessage.setStatus(MessageStatusType.UNREAD.code());
         groupMessage.setSendTime(now);
 
-        this.save(groupMessage);
+        if (!this.save(groupMessage)) {
+            throw new IllegalStateException("群聊消息保存失败");
+        }
 
         // 获取除自己外的群成员id
         Long groupId = groupMessage.getGroupId();
-        List<Long> receiverIdList = groupMemberService.getUserIdList(groupId);
+        List<Long> receiverIdList = new ArrayList<>(groupMemberService.getUserIdList(groupId));
         receiverIdList.remove(userId);
 
         ReceiveMessage<GroupMessage> receiveMessage = ReceiveMessage.<GroupMessage>builder()
@@ -73,12 +74,10 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 .data(groupMessage)
                 .build();
 
-        // 发送消息到消息队列
-        rabbitTemplate.convertAndSend(RabbitMqConstant.EXCHANGE_TOPIC_NAME,
-                RabbitMqConstant.GROUP_MESSAGE_ROUTING_KEY,
-                receiveMessage);
+        outboxService.enqueue(groupMessage.getId(), receiveMessage,
+                RabbitMqConstant.EXCHANGE_TOPIC_NAME, RabbitMqConstant.GROUP_MESSAGE_ROUTING_KEY);
 
-        log.info("发送群聊消息成功, userId = {}，groupId = {}", userId, groupId);
+        log.info("群聊消息已保存，等待投递, userId = {}，groupId = {}", userId, groupId);
     }
 
     /**

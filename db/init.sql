@@ -5,7 +5,7 @@
 --   mysql -uroot -p < db/init.sql
 --
 -- 说明：
---   1. 本脚本会创建数据库 june_im 与全部 11 张业务表，并写入现有 IM 测试数据。
+--   1. 本脚本会创建数据库 june_im 与全部 12 张业务表，并写入现有 IM 测试数据。
 --   2. 全部语句使用 IF NOT EXISTS，可重复执行。
 --   3. 测试数据使用固定主键 + 先 DELETE 再 INSERT，可反复执行。
 --   4. 表之间没有外键约束（互联网场景常见取舍），因此 scripts 的执行顺序
@@ -257,6 +257,32 @@ CREATE TABLE IF NOT EXISTS `im_ai_message` (
   COLLATE = utf8mb4_general_ci COMMENT ='AI会话消息表';
 
 
+-- ------------------------------------------------------------ 1.12 本地消息表
+CREATE TABLE IF NOT EXISTS `im_message_outbox` (
+    `id`              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '本地消息ID，作为AMQP messageId',
+    `message_type`    TINYINT      NOT NULL COMMENT '消息类型：2私聊，3群聊',
+    `message_id`      BIGINT       NOT NULL COMMENT '对应聊天消息表主键',
+    `exchange_name`   VARCHAR(255) NOT NULL COMMENT '目标交换机',
+    `routing_key`     VARCHAR(255) NOT NULL COMMENT '目标路由键',
+    `payload`         LONGTEXT     NOT NULL COMMENT '完整ReceiveMessage JSON及接收者快照',
+    `status`          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待发布，1发布中，2已发布',
+    `attempt_count`   INT          NOT NULL DEFAULT 0 COMMENT '已抢占发布次数，失败持续重试',
+    `next_retry_time` DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '下次允许发布时间',
+    `lock_token`      VARCHAR(36)  NULL COMMENT '每次抢占的唯一令牌',
+    `lock_until`      DATETIME(3)  NULL COMMENT '发布租约到期时间',
+    `last_error`      VARCHAR(1000) NULL COMMENT '最近失败原因，不保存聊天正文',
+    `create_time`     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `update_time`     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `sent_time`       DATETIME(3)  NULL COMMENT 'Broker确认发布成功时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_message_type_id` (`message_type`, `message_id`),
+    KEY `idx_status_retry_id` (`status`, `next_retry_time`, `id`),
+    KEY `idx_status_lock_id` (`status`, `lock_until`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT = '聊天消息本地发布表，至少一次投递';
+
+
 -- ############################################################################
 -- 第 2 部分：测试数据（DML）
 -- ############################################################################
@@ -391,8 +417,8 @@ VALUES (101, 1001, 1, 'Alice 在消息测试群发送的历史群聊消息', 0, 
 -- SELECT TABLE_NAME, TABLE_COMMENT
 -- FROM information_schema.TABLES
 -- WHERE TABLE_SCHEMA = 'june_im' ORDER BY TABLE_NAME;
---   期望 11 张表：im_ai_message, im_ai_session, im_file, im_friend, im_friend_application, im_group,
---   im_group_member, im_group_message, im_image, im_private_message, im_user
+--   期望 12 张表：im_ai_message, im_ai_session, im_file, im_friend, im_friend_application, im_group,
+--   im_group_member, im_group_message, im_image, im_message_outbox, im_private_message, im_user
 --
 -- SELECT id, username, nickname, gender FROM im_user ORDER BY id;
 --   期望 7 个账号：id = 1, 2, 3, 4, 101, 102, 103
