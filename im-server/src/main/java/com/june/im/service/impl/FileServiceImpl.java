@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.FileConstant;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
-import com.june.im.common.exception.constant.ErrorConstant;
 import com.june.im.common.util.MinioUtil;
 import com.june.im.entity.File;
 import com.june.im.mapper.FileMapper;
@@ -14,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -84,9 +82,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements Fi
         }
 
         String filePath = minioUtil.upload(file, FileConstant.FILE_PATH);
-        if (filePath == null) {
-            throw new BizException("上传文件失败");
-        }
         filePath = minioUtil.generateUrl(filePath);
 
         File saveFile = File.builder()

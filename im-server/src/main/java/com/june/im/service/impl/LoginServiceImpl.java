@@ -98,13 +98,13 @@ public class LoginServiceImpl implements LoginService {
             throw new BizException(ErrorConstant.USERNAME_EXIST);
         }
 
+        LocalDateTime now = LocalDateTime.now();
         User user = new User();
         BeanUtils.copyProperties(registerDto, user);
-
         user.setPassword(PasswordUtil.encode(user.getPassword()));
         user.setStatus(StatusConstant.USER_STATUS_NORMAL);
-        user.setCreateTime(LocalDateTime.now());
-        user.setUpdateTime(LocalDateTime.now());
+        user.setCreateTime(now);
+        user.setUpdateTime(now);
 
         userMapper.insert(user);
 

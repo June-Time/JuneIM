@@ -3,12 +3,18 @@ package com.june.im.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
 /** 数据库到 RabbitMQ 的发布记录，与聊天消息在同一事务内保存。 */
 @Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 @TableName("im_message_outbox")
 public class MessageOutbox {
     /** 本地发布记录的自增主键；作为 AMQP messageId，同一记录重试时保持不变。 */

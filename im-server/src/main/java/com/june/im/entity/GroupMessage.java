@@ -7,7 +7,6 @@ import com.june.im.model.message.MessageStatusType;
 import lombok.Data;
 
 import java.time.LocalDateTime;
-import java.util.Map;
 
 @Data
 @TableName("im_group_message")

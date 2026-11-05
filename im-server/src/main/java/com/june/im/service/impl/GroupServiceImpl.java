@@ -168,15 +168,13 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
     public void update(@Valid GroupUpdateDto groupUpdateDto) {
         Long userId = UserContext.getUserId();
         Long groupId = groupUpdateDto.getId();
-
-        if (!isOwner(groupId, userId)){
-            throw new BizException("只有群主有相关权限修改群信息");
-        }
-
         Group group = lambdaQuery().eq(Group::getId, groupId).one();
 
         if (group == null){
             throw new BizException("群组不存在");
+        }
+        if (!group.getOwnerId().equals(userId)) {
+            throw new BizException("只有群主有相关权限修改群信息");
         }
 
         BeanUtils.copyProperties(groupUpdateDto, group);
@@ -260,14 +258,9 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
      */
     @Override
     public boolean isOwner(Long groupId, Long userId) {
-
-        Long ownerId = lambdaQuery().eq(Group::getId, groupId).one().getOwnerId();
-
-        if (ownerId.equals(userId)) {
-            return true;
-        }
-
-        return false;
+        return lambdaQuery().eq(Group::getId, groupId)
+                .eq(Group::getOwnerId, userId)
+                .exists();
     }
 
     @Override

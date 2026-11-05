@@ -1,5 +1,6 @@
 package com.june.im.netty.outbox;
 
+import com.june.im.config.properties.OutboxProperties;
 import com.june.im.entity.MessageOutbox;
 import com.june.im.mapper.MessageOutboxMapper;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -24,7 +26,7 @@ import java.util.concurrent.TimeoutException;
 public class OutboxPublisher {
     private final MessageOutboxMapper mapper;
     private final RabbitTemplate rabbitTemplate;
-    private final com.june.im.config.properties.OutboxProperties properties;
+    private final OutboxProperties properties;
 
     /** 每次 Mapper 调用独立提交，绝不在等待网络确认时占用数据库事务。 */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -63,7 +65,7 @@ public class OutboxPublisher {
             failure = "Publisher interrupted; delivery outcome unknown";
         } catch (TimeoutException exception) {
             failure = "Publisher confirm timed out; delivery outcome unknown";
-        } catch (RuntimeException | java.util.concurrent.ExecutionException exception) {
+        } catch (RuntimeException | ExecutionException exception) {
             // 不保存供应方异常正文，避免消息内容或连接凭据进入日志和本地消息表。
             failure = "Publish failed: " + exception.getClass().getSimpleName();
         }
@@ -84,6 +86,7 @@ public class OutboxPublisher {
     }
 
     static long retryDelaySeconds(int attemptCount) {
-        return Math.min(60L, 1L << Math.min(6, Math.max(0, attemptCount - 1)));
+        // 仅在抢占成功后调用，attemptCount 已由数据库递增，至少为 1。
+        return Math.min(60L, 1L << Math.min(6, attemptCount - 1));
     }
 }

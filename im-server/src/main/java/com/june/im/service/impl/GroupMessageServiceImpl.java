@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.RabbitMqConstant;
 import com.june.im.common.constant.RedisKey;
 import com.june.im.common.context.UserContext;
+import com.june.im.common.exception.BizException;
 import com.june.im.dto.GroupMessageDto;
 import com.june.im.entity.GroupMessage;
 import com.june.im.mapper.GroupMessageMapper;
@@ -50,7 +51,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
 
         boolean exist = groupMemberService.isMember(groupMessageDto.getGroupId(), userId);
         if (!exist) {
-            throw new RuntimeException("您不是该群成员, 无权限发送群消息");
+            throw new BizException("您不是该群成员, 无权限发送群消息");
         }
 
         GroupMessage groupMessage = new GroupMessage();
@@ -146,7 +147,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
 
         boolean exist = groupMemberService.isMember(groupId, userId);
         if (!exist) {
-            throw new RuntimeException("您不是该群成员, 无权限标记群消息已读");
+            throw new BizException("您不是该群成员, 无权限标记群消息已读");
         }
 
         // 保存最后已读消息时间

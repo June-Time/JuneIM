@@ -4,7 +4,6 @@ import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.CacheKey;
-import com.june.im.common.constant.RedisKey;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.result.PageResult;
 import com.june.im.entity.Friend;
@@ -15,8 +14,6 @@ import org.springframework.aop.framework.AopContext;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
-import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -74,11 +71,9 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
     @Override
     @Cacheable(key = "#userId + ':' + #friendId")
     public boolean isFriend(Long userId, Long friendId) {
-        boolean flag = lambdaQuery().eq(Friend::getUserId, userId)
+        return lambdaQuery().eq(Friend::getUserId, userId)
                 .eq(Friend::getFriendId, friendId)
                 .exists();
-
-        return flag;
     }
 
     @Override

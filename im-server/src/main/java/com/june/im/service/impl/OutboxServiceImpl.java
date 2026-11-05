@@ -31,15 +31,17 @@ public class OutboxServiceImpl implements OutboxService {
     /** 必须加入聊天记录的事务；序列化、插入失败均由调用方事务一起回滚。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(Long messageId, ReceiveMessage<?> message, String exchange, String routingKey) {
-        MessageOutbox outbox = new MessageOutbox();
-        outbox.setMessageType(message.getType());
-        outbox.setMessageId(messageId);
-        outbox.setExchangeName(exchange);
-        outbox.setRoutingKey(routingKey);
-        outbox.setPayload(new String(converter.toMessage(message, new MessageProperties()).getBody(),
-                StandardCharsets.UTF_8));
-        outbox.setStatus(0);
-        outbox.setAttemptCount(0);
+        String payload = new String(converter.toMessage(message, new MessageProperties()).getBody(),
+                StandardCharsets.UTF_8);
+        MessageOutbox outbox = MessageOutbox.builder()
+                .messageType(message.getType())
+                .messageId(messageId)
+                .exchangeName(exchange)
+                .routingKey(routingKey)
+                .payload(payload)
+                .status(0)
+                .attemptCount(0)
+                .build();
         if (mapper.insert(outbox) != 1) {
             throw new IllegalStateException("本地消息保存失败");
         }

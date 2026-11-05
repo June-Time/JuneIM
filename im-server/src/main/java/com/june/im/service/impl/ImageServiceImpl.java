@@ -16,6 +16,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 
 @Service
@@ -37,57 +39,43 @@ public class ImageServiceImpl extends ServiceImpl<ImageMapper, Image> implements
             throw new BizException("图片大小不能超过10M");
         }
 
-        try {
-            BufferedImage bufferedImage = ImageIO.read(file.getInputStream());
+        try (InputStream imageStream = file.getInputStream();
+             InputStream digestStream = file.getInputStream()) {
+            BufferedImage bufferedImage = ImageIO.read(imageStream);
             if (bufferedImage == null) {
                 throw new BizException("文件不是有效图片");
             }
 
-            ImageVo imageVo = new ImageVo();
-            imageVo.setHeight(bufferedImage.getHeight());
-            imageVo.setWidth(bufferedImage.getWidth());
+            ImageVo.ImageVoBuilder imageVo = ImageVo.builder()
+                    .height(bufferedImage.getHeight())
+                    .width(bufferedImage.getWidth());
 
-            String md5 = DigestUtils.md5DigestAsHex(file.getInputStream());
+            String md5 = DigestUtils.md5DigestAsHex(digestStream);
             Image existImage = lambdaQuery().eq(Image::getMd5, md5).one();
             if (existImage != null) {
-                imageVo.setImagePath(existImage.getImagePath());
-                imageVo.setCompressedImagePath(existImage.getCompressedImagePath());
-                return imageVo;
+                return imageVo.imagePath(existImage.getImagePath())
+                        .compressedImagePath(existImage.getCompressedImagePath())
+                        .build();
             }
 
-            String imagePath = minioUtil.upload(file, FileConstant.IMAGE_PATH);
-
-            if (imagePath == null) {
-                throw new BizException("上传图片失败");
-            }
-
-            imagePath = minioUtil.generateUrl(imagePath);
-            imageVo.setImagePath(imagePath);
+            String imagePath = minioUtil.generateUrl(minioUtil.upload(file, FileConstant.IMAGE_PATH));
+            String compressedImagePath = imagePath;
 
             if (fileSize > FileConstant.MAX_COMPRESSED_IMAGE_SIZE) {
                 byte[] compressedBytes = ImageUtil.compress(file);
 
-                String compressedImagePath = minioUtil.upload(
+                compressedImagePath = minioUtil.generateUrl(minioUtil.upload(
                         compressedBytes,
                         FileConstant.IMAGE_PATH,
                         originalFilename,
                         file.getContentType()
-                );
-
-                if (compressedImagePath == null) {
-                    throw new BizException("上传压缩图片失败");
-                }
-
-                compressedImagePath = minioUtil.generateUrl(compressedImagePath);
-                imageVo.setCompressedImagePath(compressedImagePath);
-            } else {
-                imageVo.setCompressedImagePath(imagePath);
+                ));
             }
 
             Image image = Image.builder()
                     .imageName(originalFilename)
                     .imagePath(imagePath)
-                    .compressedImagePath(imageVo.getCompressedImagePath())
+                    .compressedImagePath(compressedImagePath)
                     .imageSize(fileSize)
                     .md5(md5)
                     .uploadTime(LocalDateTime.now())
@@ -95,8 +83,10 @@ public class ImageServiceImpl extends ServiceImpl<ImageMapper, Image> implements
 
             save(image);
 
-            return imageVo;
-        } catch (Exception e) {
+            return imageVo.imagePath(imagePath)
+                    .compressedImagePath(compressedImagePath)
+                    .build();
+        } catch (IOException e) {
             throw new BizException("上传图片失败");
         }
     }

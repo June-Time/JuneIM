@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -171,13 +172,15 @@ public class ImAiQueryServiceImpl implements ImAiQueryService {
             LocalDateTime end = LocalDateTime.now(OFFSET).truncatedTo(ChronoUnit.SECONDS);
             return new TimeRange(end.minusDays(1), end);
         }
+        if (endTime == null || endTime.isBlank()) {
+            throw new BizException("请同时提供开始时间和结束时间");
+        }
         try {
             LocalDateTime start = LocalDateTime.parse(startTime, TIME_FORMAT);
             LocalDateTime end = LocalDateTime.parse(endTime, TIME_FORMAT);
             if (!start.isBefore(end)) throw new BizException("开始时间必须早于结束时间");
             return new TimeRange(start, end);
-        } catch (RuntimeException exception) {
-            if (exception instanceof BizException bizException) throw bizException;
+        } catch (DateTimeParseException exception) {
             throw new BizException("时间格式必须为yyyy-MM-dd HH:mm:ss");
         }
     }

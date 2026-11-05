@@ -67,3 +67,9 @@ build/
 !/im-server/src/test/java/com/june/im/
 /im-server/src/test/java/com/june/im/*
 !/im-server/src/test/java/com/june/im/outbox/
+!/im-server/src/test/java/com/june/im/service/
+/im-server/src/test/java/com/june/im/service/*
+!/im-server/src/test/java/com/june/im/service/impl/
+/im-server/src/test/java/com/june/im/service/impl/*
+!/im-server/src/test/java/com/june/im/service/impl/ImageServiceImplTest.java
+!/im-server/src/test/java/com/june/im/service/impl/ImAiQueryServiceImplTest.java

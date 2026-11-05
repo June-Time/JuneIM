@@ -1,5 +1,7 @@
 package com.june.im.netty.outbox;
 
+import com.june.im.config.properties.OutboxProperties;
+import com.june.im.contract.OutboxMessageCreated;
 import com.june.im.mapper.MessageOutboxMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -18,11 +20,11 @@ public class OutboxDispatcher {
     private final MessageOutboxMapper mapper;
     private final OutboxPublisher publisher;
     private final Executor executor;
-    private final com.june.im.config.properties.OutboxProperties properties;
+    private final OutboxProperties properties;
     private final Set<Long> scheduled = ConcurrentHashMap.newKeySet();
 
     public OutboxDispatcher(MessageOutboxMapper mapper, OutboxPublisher publisher,
-                            @Qualifier("outboxExecutor") Executor executor, com.june.im.config.properties.OutboxProperties properties) {
+                            @Qualifier("outboxExecutor") Executor executor, OutboxProperties properties) {
         this.mapper = mapper;
         this.publisher = publisher;
         this.executor = executor;
@@ -30,7 +32,7 @@ public class OutboxDispatcher {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onMessageCreated(com.june.im.contract.OutboxMessageCreated event) {
+    public void onMessageCreated(OutboxMessageCreated event) {
         submit(event.id());
     }
 

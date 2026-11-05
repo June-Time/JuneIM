@@ -1,6 +1,5 @@
 package com.june.im.service.impl;
 
-import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.context.UserContext;
@@ -104,15 +103,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public UserVo get() {
-        Long userId = UserContext.getUserId();
-
-        User user = userMapper.selectById(userId);
-
-        if (user == null) {
-            throw new BizException(ErrorConstant.USER_NOT_EXIST);
-        }
-
-        return toUserVo(user);
+        return getById(UserContext.getUserId());
     }
 
     /**
@@ -162,7 +153,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         UserVo userVo = new UserVo();
         BeanUtils.copyProperties(user, userVo);
         userVo.setUserId(user.getId());
-
         return userVo;
     }
 }

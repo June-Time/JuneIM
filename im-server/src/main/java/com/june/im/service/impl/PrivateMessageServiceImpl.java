@@ -20,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -59,11 +58,9 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
             throw new IllegalStateException("私聊消息保存失败");
         }
 
-        List<Long> receiverIdList = new ArrayList<>();
-        receiverIdList.add(receiverId);
         ReceiveMessage<PrivateMessage> receiveMessage = ReceiveMessage.<PrivateMessage>builder()
                 .type(MessageType.PRIVATE_MESSAGE.code())
-                .receiverIdList(receiverIdList)
+                .receiverIdList(List.of(receiverId))
                 .data(privateMessage)
                 .build();
 

@@ -1,19 +1,15 @@
 package com.june.im.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.june.im.common.constant.CacheKey;
-import com.june.im.common.constant.RedisKey;
 import com.june.im.common.constant.StatusConstant;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.common.result.PageResult;
 import com.june.im.dto.FriendApplicationDto;
 import com.june.im.dto.FriendApplicationHandleDto;
-import com.june.im.entity.Friend;
 import com.june.im.entity.FriendApplication;
 import com.june.im.mapper.FriendApplicationMapper;
 import com.june.im.service.FriendApplicationService;
@@ -21,11 +17,8 @@ import com.june.im.service.FriendService;
 import com.june.im.vo.FriendApplicationVo;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.aop.framework.AopContext;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cache.annotation.CacheConfig;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
