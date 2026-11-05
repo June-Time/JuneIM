@@ -25,7 +25,6 @@ public class PrivateMessageProcessor extends AbstractMessageProcessor<ReceiveMes
     private final RabbitTemplate rabbitTemplate;
 
     @Override
-    @RabbitListener(queues = RabbitMqConstant.PRIVATE_MESSAGE_QUEUE)
     public void process(ReceiveMessage<PrivateMessage> data) {
         Long receiverId = data.getReceiverIdList().get(0);
         PrivateMessage privateMessage = data.getData();

@@ -30,7 +30,6 @@ public class GroupMessageProcessor extends AbstractMessageProcessor<ReceiveMessa
     private final RabbitTemplate rabbitTemplate;
 
     @Override
-    @RabbitListener(queues = RabbitMqConstant.GROUP_MESSAGE_QUEUE)
     public void process(ReceiveMessage<GroupMessage> data) {
         List<Long> receiverIdList = data.getReceiverIdList();
         GroupMessage groupMessage = data.getData();
