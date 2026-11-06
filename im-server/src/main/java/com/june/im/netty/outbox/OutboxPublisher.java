@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -33,16 +34,17 @@ public class OutboxPublisher {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void publish(Long id) {
         String token = UUID.randomUUID().toString();
-        // 抢占条件和状态变更在同一条 UPDATE 中完成，使用数据库时间判断到期和计算租约。
+        LocalDateTime claimTime = LocalDateTime.now();
+        // 抢占条件和状态变更在同一条 UPDATE 中完成，复用同一时间判断到期和计算租约。
         int claimed = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
                 .eq(MessageOutbox::getId, id)
                 .eq(MessageOutbox::getStatus, 0)
-                .leSql(MessageOutbox::getNextRetryTime, "CURRENT_TIMESTAMP(3)")
+                .le(MessageOutbox::getNextRetryTime, claimTime)
                 .set(MessageOutbox::getStatus, 1)
                 .set(MessageOutbox::getLockToken, token)
-                .setSql("lock_until = TIMESTAMPADD(SECOND, {0}, CURRENT_TIMESTAMP(3))", properties.getLeaseSeconds())
+                .set(MessageOutbox::getLockUntil, claimTime.plusSeconds(properties.getLeaseSeconds()))
                 .setIncrBy(MessageOutbox::getAttemptCount, 1)
-                .setSql("update_time = CURRENT_TIMESTAMP(3)"));
+                .set(MessageOutbox::getUpdateTime, claimTime));
         if (claimed != 1) {
             return;
         }
@@ -81,6 +83,7 @@ public class OutboxPublisher {
             failure = "Publish failed: " + exception.getClass().getSimpleName();
         }
 
+        LocalDateTime completedTime = LocalDateTime.now();
         if (failure != null) {
             long delay = retryDelaySeconds(outbox.getAttemptCount());
             int updated = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
@@ -91,8 +94,8 @@ public class OutboxPublisher {
                     .set(MessageOutbox::getLockToken, null)
                     .set(MessageOutbox::getLockUntil, null)
                     .set(MessageOutbox::getLastError, failure)
-                    .setSql("next_retry_time = TIMESTAMPADD(SECOND, {0}, CURRENT_TIMESTAMP(3))", delay)
-                    .setSql("update_time = CURRENT_TIMESTAMP(3)"));
+                    .set(MessageOutbox::getNextRetryTime, completedTime.plusSeconds(delay))
+                    .set(MessageOutbox::getUpdateTime, completedTime));
             if (updated == 1) {
                 log.warn("本地消息发布待重试, id = {}, attempt = {}, delaySeconds = {}, reason = {}",
                         id, outbox.getAttemptCount(), delay, failure);
@@ -109,7 +112,8 @@ public class OutboxPublisher {
                 .set(MessageOutbox::getLockToken, null)
                 .set(MessageOutbox::getLockUntil, null)
                 .set(MessageOutbox::getLastError, null)
-                .setSql("sent_time = CURRENT_TIMESTAMP(3), update_time = CURRENT_TIMESTAMP(3)"));
+                .set(MessageOutbox::getSentTime, completedTime)
+                .set(MessageOutbox::getUpdateTime, completedTime));
         if (updated == 1) {
             log.info("本地消息发布成功, id = {}, attempt = {}", id, outbox.getAttemptCount());
         }

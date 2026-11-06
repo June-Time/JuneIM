@@ -54,10 +54,10 @@ public class MessageOutbox {
     /** 最近一次发布失败或租约过期的原因，最多 1000 字符，不保存聊天正文；成功后清空。 */
     private String lastError;
 
-    /** 本地发布记录的创建时间，默认由数据库写入。 */
+    /** 本地发布记录的创建时间，由 Java 端在创建记录时赋值。 */
     private LocalDateTime createTime;
 
-    /** 本地发布记录最近一次状态更新的时间，包括抢占、重试、租约回收和发布成功。 */
+    /** 本地发布记录最近一次状态更新的时间，由 Java 端在抢占、重试、租约回收和发布成功时赋值。 */
     private LocalDateTime updateTime;
 
     /** 收到 Broker ACK 且未被退回后，成功回写 SENT 的时间，不代表消费者或客户端已收到。 */

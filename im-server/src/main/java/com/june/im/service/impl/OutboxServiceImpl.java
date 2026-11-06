@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 
 @Service
 public class OutboxServiceImpl implements OutboxService {
@@ -33,6 +34,7 @@ public class OutboxServiceImpl implements OutboxService {
     public void enqueue(Long messageId, ReceiveMessage<?> message, String exchange, String routingKey) {
         String payload = new String(converter.toMessage(message, new MessageProperties()).getBody(),
                 StandardCharsets.UTF_8);
+        LocalDateTime now = LocalDateTime.now();
         MessageOutbox outbox = MessageOutbox.builder()
                 .messageType(message.getType())
                 .messageId(messageId)
@@ -41,6 +43,9 @@ public class OutboxServiceImpl implements OutboxService {
                 .payload(payload)
                 .status(0)
                 .attemptCount(0)
+                .nextRetryTime(now)
+                .createTime(now)
+                .updateTime(now)
                 .build();
         if (mapper.insert(outbox) != 1) {
             throw new IllegalStateException("本地消息保存失败");

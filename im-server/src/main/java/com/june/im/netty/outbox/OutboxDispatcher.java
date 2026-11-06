@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -42,29 +43,32 @@ public class OutboxDispatcher {
     @Scheduled(fixedDelayString = "${im.outbox.scan-interval-ms:1000}")
     public void dispatchDueMessages() {
         try {
+            LocalDateTime scanTime = LocalDateTime.now();
             Page<MessageOutbox> expiredPage = mapper.selectPage(new Page<>(1, properties.getBatchSize(), false),
                     Wrappers.<MessageOutbox>lambdaQuery()
                             .select(MessageOutbox::getId)
                             .eq(MessageOutbox::getStatus, 1)
-                            .leSql(MessageOutbox::getLockUntil, "CURRENT_TIMESTAMP(3)")
+                            .le(MessageOutbox::getLockUntil, scanTime)
                             .orderByAsc(MessageOutbox::getLockUntil, MessageOutbox::getId));
             for (MessageOutbox outbox : expiredPage.getRecords()) {
+                LocalDateTime recoveryTime = LocalDateTime.now();
                 // 更新时再次校验租约，避免把扫描后已完成或已被其他实例接管的记录重置。
                 mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
                         .eq(MessageOutbox::getId, outbox.getId())
                         .eq(MessageOutbox::getStatus, 1)
-                        .leSql(MessageOutbox::getLockUntil, "CURRENT_TIMESTAMP(3)")
+                        .le(MessageOutbox::getLockUntil, recoveryTime)
                         .set(MessageOutbox::getStatus, 0)
                         .set(MessageOutbox::getLockToken, null)
                         .set(MessageOutbox::getLockUntil, null)
                         .set(MessageOutbox::getLastError, "Publish lease expired; delivery outcome unknown")
-                        .setSql("next_retry_time = CURRENT_TIMESTAMP(3), update_time = CURRENT_TIMESTAMP(3)"));
+                        .set(MessageOutbox::getNextRetryTime, recoveryTime)
+                        .set(MessageOutbox::getUpdateTime, recoveryTime));
             }
             Page<MessageOutbox> duePage = mapper.selectPage(new Page<>(1, properties.getBatchSize(), false),
                     Wrappers.<MessageOutbox>lambdaQuery()
                             .select(MessageOutbox::getId)
                             .eq(MessageOutbox::getStatus, 0)
-                            .leSql(MessageOutbox::getNextRetryTime, "CURRENT_TIMESTAMP(3)")
+                            .le(MessageOutbox::getNextRetryTime, LocalDateTime.now())
                             .orderByAsc(MessageOutbox::getNextRetryTime, MessageOutbox::getId));
             for (MessageOutbox outbox : duePage.getRecords()) {
                 submit(outbox.getId());
