@@ -1,7 +1,10 @@
 package com.june.im.netty.outbox;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.june.im.config.properties.OutboxProperties;
 import com.june.im.contract.OutboxMessageCreated;
+import com.june.im.entity.MessageOutbox;
 import com.june.im.mapper.MessageOutboxMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -39,11 +42,32 @@ public class OutboxDispatcher {
     @Scheduled(fixedDelayString = "${im.outbox.scan-interval-ms:1000}")
     public void dispatchDueMessages() {
         try {
-            for (Long id : mapper.findExpiredIds(properties.getBatchSize())) {
-                mapper.recoverExpired(id);
+            Page<MessageOutbox> expiredPage = mapper.selectPage(new Page<>(1, properties.getBatchSize(), false),
+                    Wrappers.<MessageOutbox>lambdaQuery()
+                            .select(MessageOutbox::getId)
+                            .eq(MessageOutbox::getStatus, 1)
+                            .leSql(MessageOutbox::getLockUntil, "CURRENT_TIMESTAMP(3)")
+                            .orderByAsc(MessageOutbox::getLockUntil, MessageOutbox::getId));
+            for (MessageOutbox outbox : expiredPage.getRecords()) {
+                // 更新时再次校验租约，避免把扫描后已完成或已被其他实例接管的记录重置。
+                mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+                        .eq(MessageOutbox::getId, outbox.getId())
+                        .eq(MessageOutbox::getStatus, 1)
+                        .leSql(MessageOutbox::getLockUntil, "CURRENT_TIMESTAMP(3)")
+                        .set(MessageOutbox::getStatus, 0)
+                        .set(MessageOutbox::getLockToken, null)
+                        .set(MessageOutbox::getLockUntil, null)
+                        .set(MessageOutbox::getLastError, "Publish lease expired; delivery outcome unknown")
+                        .setSql("next_retry_time = CURRENT_TIMESTAMP(3), update_time = CURRENT_TIMESTAMP(3)"));
             }
-            for (Long id : mapper.findDueIds(properties.getBatchSize())) {
-                submit(id);
+            Page<MessageOutbox> duePage = mapper.selectPage(new Page<>(1, properties.getBatchSize(), false),
+                    Wrappers.<MessageOutbox>lambdaQuery()
+                            .select(MessageOutbox::getId)
+                            .eq(MessageOutbox::getStatus, 0)
+                            .leSql(MessageOutbox::getNextRetryTime, "CURRENT_TIMESTAMP(3)")
+                            .orderByAsc(MessageOutbox::getNextRetryTime, MessageOutbox::getId));
+            for (MessageOutbox outbox : duePage.getRecords()) {
+                submit(outbox.getId());
             }
         } catch (RuntimeException exception) {
             log.warn("本地消息扫描失败, reason = {}", exception.getClass().getSimpleName());

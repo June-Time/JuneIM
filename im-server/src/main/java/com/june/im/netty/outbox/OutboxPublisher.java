@@ -1,5 +1,6 @@
 package com.june.im.netty.outbox;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.june.im.config.properties.OutboxProperties;
 import com.june.im.entity.MessageOutbox;
 import com.june.im.mapper.MessageOutboxMapper;
@@ -32,7 +33,17 @@ public class OutboxPublisher {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void publish(Long id) {
         String token = UUID.randomUUID().toString();
-        if (mapper.claim(id, token, properties.getLeaseSeconds()) != 1) {
+        // 抢占条件和状态变更在同一条 UPDATE 中完成，使用数据库时间判断到期和计算租约。
+        int claimed = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+                .eq(MessageOutbox::getId, id)
+                .eq(MessageOutbox::getStatus, 0)
+                .leSql(MessageOutbox::getNextRetryTime, "CURRENT_TIMESTAMP(3)")
+                .set(MessageOutbox::getStatus, 1)
+                .set(MessageOutbox::getLockToken, token)
+                .setSql("lock_until = TIMESTAMPADD(SECOND, {0}, CURRENT_TIMESTAMP(3))", properties.getLeaseSeconds())
+                .setIncrBy(MessageOutbox::getAttemptCount, 1)
+                .setSql("update_time = CURRENT_TIMESTAMP(3)"));
+        if (claimed != 1) {
             return;
         }
         MessageOutbox outbox = mapper.selectById(id);
@@ -72,7 +83,17 @@ public class OutboxPublisher {
 
         if (failure != null) {
             long delay = retryDelaySeconds(outbox.getAttemptCount());
-            if (mapper.retryLater(id, token, delay, failure) == 1) {
+            int updated = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+                    .eq(MessageOutbox::getId, id)
+                    .eq(MessageOutbox::getStatus, 1)
+                    .eq(MessageOutbox::getLockToken, token)
+                    .set(MessageOutbox::getStatus, 0)
+                    .set(MessageOutbox::getLockToken, null)
+                    .set(MessageOutbox::getLockUntil, null)
+                    .set(MessageOutbox::getLastError, failure)
+                    .setSql("next_retry_time = TIMESTAMPADD(SECOND, {0}, CURRENT_TIMESTAMP(3))", delay)
+                    .setSql("update_time = CURRENT_TIMESTAMP(3)"));
+            if (updated == 1) {
                 log.warn("本地消息发布待重试, id = {}, attempt = {}, delaySeconds = {}, reason = {}",
                         id, outbox.getAttemptCount(), delay, failure);
             }
@@ -80,7 +101,16 @@ public class OutboxPublisher {
         }
 
         // 确认成功后的数据库写入失败时保持 SENDING，由租约恢复；不提前当作发送失败。
-        if (mapper.markSent(id, token) == 1) {
+        int updated = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+                .eq(MessageOutbox::getId, id)
+                .eq(MessageOutbox::getStatus, 1)
+                .eq(MessageOutbox::getLockToken, token)
+                .set(MessageOutbox::getStatus, 2)
+                .set(MessageOutbox::getLockToken, null)
+                .set(MessageOutbox::getLockUntil, null)
+                .set(MessageOutbox::getLastError, null)
+                .setSql("sent_time = CURRENT_TIMESTAMP(3), update_time = CURRENT_TIMESTAMP(3)"));
+        if (updated == 1) {
             log.info("本地消息发布成功, id = {}, attempt = {}", id, outbox.getAttemptCount());
         }
     }
