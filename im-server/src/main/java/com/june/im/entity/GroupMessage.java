@@ -3,7 +3,6 @@ package com.june.im.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.june.im.model.message.MessageStatusType;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -19,13 +18,15 @@ public class GroupMessage {
 
     private Long groupId;
 
+    /** 群内递增序号，与本群消息 ID 同序，允许存在回滚空洞。 */
+    private Long seqNo;
+
     private Integer contentType;
 
     private String content;
 
-    // 不同的用户的状态通过redis存储
-    // 默认为已读
-    private Integer status = MessageStatusType.READ.code();
+    /** 仅保存初始未读状态；成员个人阅读状态由 Redis 位置计算到 VO。 */
+    private Integer status;
 
     private LocalDateTime sendTime;
 }

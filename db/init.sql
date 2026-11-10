@@ -6,7 +6,7 @@
 --
 -- 说明：
 --   1. 本脚本会创建数据库 june_im 与全部 12 张业务表，并写入现有 IM 测试数据。
---   2. 全部语句使用 IF NOT EXISTS，可重复执行。
+--   2. 建表使用 IF NOT EXISTS；已有旧结构需先手动执行 migration，不能靠本脚本升级。
 --   3. 测试数据使用固定主键 + 先 DELETE 再 INSERT，可反复执行。
 --   4. 表之间没有外键约束（互联网场景常见取舍），因此 scripts 的执行顺序
 --      不影响建表，只影响测试数据的可读性。
@@ -110,22 +110,22 @@ CREATE TABLE IF NOT EXISTS `im_friend_application` (
 
 
 -- ---------------------------------------------------------- 1.4 私聊消息表
--- 已知缺陷提示：status 的存在三套语义冲突——
---   · 本表注释：0发送中，1未读，2已读，3失败
---   · MessageStatusType 枚举：UNREAD(0), READ(1)
---   · 前端 api/message.ts：SENDING=0, UNREAD=1, READ=2
---   代码实际只写入 0 和 1。前端判断已读用的是 status===2，因此
---   「已读」状态永远不会显示。统一方案见 md/13 文档 4.1 节。
+-- status 只表达接收方是否阅读：0未读、1已读；发送进度由客户端和 Outbox 各自维护。
+-- 同一会话持有 Redis 锁到数据库事务结束，使 id、seq_no 与提交次序同序。
 CREATE TABLE IF NOT EXISTS `im_private_message` (
     `id`           BIGINT   NOT NULL AUTO_INCREMENT COMMENT '私聊消息主键ID',
     `sender_id`    BIGINT   NOT NULL                COMMENT '发送方用户ID',
     `receiver_id`  BIGINT   NOT NULL                COMMENT '接收方用户ID',
+    `conv_key`     VARCHAR(64) NOT NULL             COMMENT '双方共享会话键：较小用户ID_较大用户ID',
+    `seq_no`       BIGINT   NOT NULL                COMMENT '会话内递增序号，允许回滚空洞',
     `content_type` TINYINT  NOT NULL DEFAULT 1      COMMENT '消息内容类型：1文本，2图片，3文件',
     `content`      TEXT     NOT NULL                COMMENT '消息内容；文本存文本，图片/文件存资源URL',
-    -- 见上方「已知缺陷提示」：代码实际写入 0=未读、1=已读
-    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '消息状态：0未读，1已读（代码实际写入值）',
+    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '接收方阅读状态：0未读，1已读',
     `send_time`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '消息发送时间',
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_private_conv_seq` (`conv_key`, `seq_no`),
+    KEY `idx_private_conv_time` (`conv_key`, `send_time`),
+    KEY `idx_private_read_seq` (`sender_id`, `receiver_id`, `status`, `seq_no`),
     KEY `idx_sender_receiver_time` (`sender_id`, `receiver_id`, `send_time`),
     KEY `idx_receiver_status_time` (`receiver_id`, `status`, `send_time`)
 ) ENGINE = InnoDB
@@ -174,17 +174,19 @@ CREATE TABLE IF NOT EXISTS `im_group_member` (
 -- ---------------------------------------------------------- 1.7 群聊消息表
 -- 注意：本表的建表语句原本被放在测试数据脚本 07-message_test_data.sql 里，
 -- 导致「只跑建表脚本不跑测试数据」时群聊功能会因缺表报 500。此处已归位。
--- status 是半废弃列：群聊已读本质是「每用户一个状态」，无法用单列表达，
--- 代码把已读时间存 Redis Hash（key: im:read:group:time:<groupId>）。
+-- 成员个人已读位置在 Redis Hash：im:read:group:position:{groupId}，field=userId，value=最大已读消息ID。
+-- status 仅保存初始状态；查询返回的 VO 按当前用户的已读位置计算，不能代表全群已读。
 CREATE TABLE IF NOT EXISTS `im_group_message` (
     `id`           BIGINT   NOT NULL AUTO_INCREMENT COMMENT '群聊消息主键ID',
     `sender_id`    BIGINT   NOT NULL                COMMENT '发送方用户ID',
     `group_id`     BIGINT   NOT NULL                COMMENT '群聊ID',
+    `seq_no`       BIGINT   NOT NULL                COMMENT '群内递增序号，允许回滚空洞',
     `content_type` TINYINT  NOT NULL DEFAULT 1      COMMENT '消息内容类型：1文本，2图片，3文件',
     `content`      TEXT     NOT NULL                COMMENT '消息内容；文本存文本，图片/文件存资源URL',
-    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '消息状态：0未读，1已读（群聊已读实际存 Redis）',
+    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '初始未读状态；成员个人已读位置存Redis',
     `send_time`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '消息发送时间',
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_group_seq` (`group_id`, `seq_no`),
     KEY `idx_group_time` (`group_id`, `send_time`),
     KEY `idx_sender_time` (`sender_id`, `send_time`)
 ) ENGINE = InnoDB
@@ -391,19 +393,19 @@ VALUES (1001, 101, 0, 'Alice群主', '2026-05-14 09:20:00'),
        (1002, 102, 0, 'Bob群主', '2026-05-14 09:21:00');
 
 -- 历史私聊消息：status=0 未读，1 已读（见 1.4 的语义说明）
-INSERT INTO `im_private_message` (`sender_id`, `receiver_id`, `content_type`, `content`, `status`,
+INSERT INTO `im_private_message` (`sender_id`, `receiver_id`, `conv_key`, `seq_no`, `content_type`, `content`, `status`,
                                   `send_time`)
-VALUES (101, 102, 1, 'Alice 发给 Bob 的历史私聊消息 1', 0, '2026-05-14 10:00:00'),
-       (102, 101, 1, 'Bob 回复 Alice 的历史私聊消息 1', 1, '2026-05-14 10:01:00'),
-       (101, 102, 1, 'Alice 发给 Bob 的历史私聊消息 2', 0, '2026-05-14 10:02:00');
+VALUES (101, 102, '101_102', 1, 1, 'Alice 发给 Bob 的历史私聊消息 1', 0, '2026-05-14 10:00:00'),
+       (102, 101, '101_102', 2, 1, 'Bob 回复 Alice 的历史私聊消息 1', 1, '2026-05-14 10:01:00'),
+       (101, 102, '101_102', 3, 1, 'Alice 发给 Bob 的历史私聊消息 2', 0, '2026-05-14 10:02:00');
 
 -- 历史群聊消息
-INSERT INTO `im_group_message` (`sender_id`, `group_id`, `content_type`, `content`, `status`,
+INSERT INTO `im_group_message` (`sender_id`, `group_id`, `seq_no`, `content_type`, `content`, `status`,
                                 `send_time`)
-VALUES (101, 1001, 1, 'Alice 在消息测试群发送的历史群聊消息', 0, '2026-05-14 10:10:00'),
-       (102, 1001, 1, 'Bob 在消息测试群发送的历史群聊消息', 0, '2026-05-14 10:11:00'),
-       (103, 1001, 1, 'Carol 在消息测试群发送的历史群聊消息', 0, '2026-05-14 10:12:00'),
-       (102, 1002, 1, 'Bob 在自己的测试群发送的历史群聊消息', 0, '2026-05-14 10:13:00');
+VALUES (101, 1001, 1, 1, 'Alice 在消息测试群发送的历史群聊消息', 0, '2026-05-14 10:10:00'),
+       (102, 1001, 2, 1, 'Bob 在消息测试群发送的历史群聊消息', 0, '2026-05-14 10:11:00'),
+       (103, 1001, 3, 1, 'Carol 在消息测试群发送的历史群聊消息', 0, '2026-05-14 10:12:00'),
+       (102, 1002, 1, 1, 'Bob 在自己的测试群发送的历史群聊消息', 0, '2026-05-14 10:13:00');
 
 
 -- ############################################################################

@@ -1,11 +1,16 @@
 package com.june.im.service.impl;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.june.im.annotation.RedisLock;
 import com.june.im.common.constant.RabbitMqConstant;
 import com.june.im.common.constant.RedisKey;
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;
 import com.june.im.dto.GroupMessageDto;
+import com.june.im.dto.GroupMessageReadDto;
+import com.june.im.dto.GroupMessageSyncDto;
+import com.june.im.entity.GroupMember;
 import com.june.im.entity.GroupMessage;
 import com.june.im.mapper.GroupMessageMapper;
 import com.june.im.model.message.MessageStatusType;
@@ -13,19 +18,21 @@ import com.june.im.model.message.MessageType;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.service.GroupMemberService;
 import com.june.im.service.GroupMessageService;
+import com.june.im.service.GroupReadPositionService;
+import com.june.im.service.MessageSequenceService;
 import com.june.im.service.OutboxService;
+import com.june.im.vo.GroupMessageStateVo;
+import com.june.im.vo.GroupMessageVo;
+import com.june.im.vo.MessageSyncVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -33,127 +40,149 @@ import java.util.stream.Collectors;
 public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, GroupMessage> implements GroupMessageService {
 
     private final GroupMemberService groupMemberService;
-
     private final OutboxService outboxService;
+    private final MessageSequenceService messageSequenceService;
+    private final GroupReadPositionService groupReadPositionService;
 
-    private final RedisTemplate redisTemplate;
-
-    /**
-     * 发送群消息
-     *
-     * @param groupMessageDto 群消息信息
-     */
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void send(GroupMessageDto groupMessageDto) {
+    @RedisLock(prefixKey = RedisKey.GROUP_MESSAGE_LOCK, key = "#dto.groupId")
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public GroupMessage send(GroupMessageDto dto) {
         Long userId = UserContext.getUserId();
-        LocalDateTime now = LocalDateTime.now();
+        Long groupId = dto.getGroupId();
+        checkMember(groupId, userId);
+        GroupMessage latest = latestMessage(groupId);
+        long seq = messageSequenceService.nextSeq(RedisKey.GROUP_MESSAGE_SEQUENCE + groupId,
+                latest == null ? 0 : latest.getSeqNo());
 
-        boolean exist = groupMemberService.isMember(groupMessageDto.getGroupId(), userId);
-        if (!exist) {
-            throw new BizException("您不是该群成员, 无权限发送群消息");
-        }
-
-        GroupMessage groupMessage = new GroupMessage();
-        BeanUtils.copyProperties(groupMessageDto, groupMessage);
-        groupMessage.setSenderId(userId);
-        groupMessage.setStatus(MessageStatusType.UNREAD.code());
-        groupMessage.setSendTime(now);
-
-        if (!this.save(groupMessage)) {
+        GroupMessage message = new GroupMessage();
+        BeanUtils.copyProperties(dto, message);
+        message.setSenderId(userId);
+        message.setSeqNo(seq);
+        message.setStatus(MessageStatusType.UNREAD.code());
+        message.setSendTime(LocalDateTime.now());
+        if (!save(message)) {
             throw new IllegalStateException("群聊消息保存失败");
         }
 
-        // 获取除自己外的群成员id
-        Long groupId = groupMessage.getGroupId();
-        List<Long> receiverIdList = new ArrayList<>(groupMemberService.getUserIdList(groupId));
-        receiverIdList.remove(userId);
-
+        // 在当前事务中读取成员，保存接收者快照，重试时不重新查成员。
+        List<Long> receiverIds = groupMemberService.lambdaQuery()
+                .select(GroupMember::getUserId)
+                .eq(GroupMember::getGroupId, groupId)
+                .ne(GroupMember::getUserId, userId)
+                .list().stream().map(GroupMember::getUserId).toList();
         ReceiveMessage<GroupMessage> receiveMessage = ReceiveMessage.<GroupMessage>builder()
-                .receiverIdList(receiverIdList)
                 .type(MessageType.GROUP_MESSAGE.code())
-                .data(groupMessage)
+                .receiverIdList(receiverIds)
+                .data(message)
                 .build();
-
-        outboxService.enqueue(groupMessage.getId(), receiveMessage,
+        outboxService.enqueue(message.getId(), receiveMessage,
                 RabbitMqConstant.EXCHANGE_TOPIC_NAME, RabbitMqConstant.GROUP_MESSAGE_ROUTING_KEY);
-
-        log.info("群聊消息已保存，等待投递, userId = {}，groupId = {}", userId, groupId);
+        return message;
     }
 
-    /**
-     * 获取离线群消息
-     *
-     * @param lastTime 最后消息的时间
-     * @return
-     */
     @Override
-    public Map<Long, List<GroupMessage>> sendOfflineMessage(LocalDateTime lastTime) {
+    public MessageSyncVo<GroupMessageVo> sync(GroupMessageSyncDto dto) {
         Long userId = UserContext.getUserId();
-        // 最晚信息只能获取30天前的消息
-        LocalDateTime minTime = LocalDateTime.now().minusDays(30);
+        Long groupId = dto.getGroupId();
+        checkMember(groupId, userId);
+        GroupMessage latest = latestMessage(groupId);
+        long upper = dto.resolveUpperSeq(latest == null ? 0 : latest.getSeqNo());
+        LocalDateTime retentionStart = LocalDateTime.now().minusDays(30);
 
-        List<Long> groupIdList = groupMemberService.getGroupIdList(userId);
-
-        List<GroupMessage> groupMessageList = lambdaQuery().gt(GroupMessage::getSendTime, lastTime)
-                .gt(GroupMessage::getSendTime, minTime)
-                .in(GroupMessage::getGroupId, groupIdList)
-                .orderByDesc(GroupMessage::getSendTime)
-                .list();
-
-        // 根据不同群聊封装消息
-        Map<Long, List<GroupMessage>> groupMessageMap = groupMessageList.stream().collect(Collectors.groupingBy(GroupMessage::getGroupId));
-
-        // 设置不同消息的已读未读状态
-        for (Map.Entry<Long, List<GroupMessage>> entry : groupMessageMap.entrySet()) {
-            Long groupId = entry.getKey();
-            List<GroupMessage> groupMessageListSortedByGroupId = entry.getValue();
-
-            // 获取该用户在这个群聊的最后已读消息的时间
-            String key = RedisKey.GROUP_MESSAGE_READ_TIME + groupId;
-            Object value = redisTemplate.opsForHash().get(key, userId);
-
-            // value为null，则所有群消息都未读或群里没有消息,则将30天之前的时间作为最后的已读时间
-            LocalDateTime lastReadTime = value == null ? minTime : LocalDateTime.parse(value.toString());
-
-            // 根据最后的已读时间封装群聊消息已读未读
-            List<GroupMessage> list = groupMessageListSortedByGroupId.stream()
-                    .map(groupMessage -> {
-                        if (groupMessage.getSendTime().isAfter(lastReadTime)) {
-                            groupMessage.setStatus(MessageStatusType.UNREAD.code());
-                        }
-
-                        return groupMessage;
-                    })
-                    .toList();
-
-            entry.setValue(list);
+        List<GroupMessage> messages = lambdaQuery()
+                .eq(GroupMessage::getGroupId, groupId)
+                .gt(GroupMessage::getSeqNo, dto.getAfterSeq())
+                .le(GroupMessage::getSeqNo, upper)
+                .ge(GroupMessage::getSendTime, retentionStart)
+                .orderByAsc(GroupMessage::getSeqNo)
+                .page(new Page<>(1, dto.getLimit() + 1, false)).getRecords();
+        boolean hasMore = messages.size() > dto.getLimit();
+        if (hasMore) {
+            messages = messages.subList(0, dto.getLimit());
         }
+        boolean truncated = lambdaQuery()
+                .eq(GroupMessage::getGroupId, groupId)
+                .gt(GroupMessage::getSeqNo, dto.getAfterSeq())
+                .le(GroupMessage::getSeqNo, upper)
+                .lt(GroupMessage::getSendTime, retentionStart)
+                .exists();
 
-        log.info("获取离线群聊消息成功, userId = {}, lastTime = {}", userId, lastTime);
-
-        return groupMessageMap;
+        long readPosition = groupReadPositionService.get(groupId, userId);
+        List<GroupMessageVo> vos = messages.stream()
+                .map(message -> toVo(message, userId, readPosition)).toList();
+        return MessageSyncVo.<GroupMessageVo>builder()
+                .messages(vos)
+                .nextSeq(hasMore ? messages.get(messages.size() - 1).getSeqNo() : upper)
+                .upperSeq(upper)
+                .hasMore(hasMore)
+                .retentionStartTime(retentionStart)
+                .historyTruncated(truncated)
+                .build();
     }
 
-    /**
-     * 标记群消息已读
-     *
-     * @param groupId
-     * @param lastReadTime 最后已读消息的时间
-     */
     @Override
-    public void read(Long groupId, LocalDateTime lastReadTime) {
+    public GroupMessageStateVo read(GroupMessageReadDto dto) {
         Long userId = UserContext.getUserId();
-
-        boolean exist = groupMemberService.isMember(groupId, userId);
-        if (!exist) {
-            throw new BizException("您不是该群成员, 无权限标记群消息已读");
+        checkMember(dto.getGroupId(), userId);
+        boolean belongsToGroup = lambdaQuery()
+                .eq(GroupMessage::getId, dto.getMessageId())
+                .eq(GroupMessage::getGroupId, dto.getGroupId())
+                .exists();
+        if (!belongsToGroup) {
+            throw new BizException("已读消息不属于当前群聊");
         }
+        groupReadPositionService.advance(dto.getGroupId(), userId, dto.getMessageId());
+        log.info("群聊已读位置已更新, userId = {}, groupId = {}, messageId = {}",
+                userId, dto.getGroupId(), dto.getMessageId());
+        return state(dto.getGroupId());
+    }
 
-        // 保存最后已读消息时间
-        String key = RedisKey.GROUP_MESSAGE_READ_TIME + groupId;
-        redisTemplate.opsForHash().put(key, userId, lastReadTime.toString());
+    @Override
+    public GroupMessageStateVo state(Long groupId) {
+        Long userId = UserContext.getUserId();
+        checkMember(groupId, userId);
+        GroupMessage latest = latestMessage(groupId);
+        long readPosition = groupReadPositionService.get(groupId, userId);
+        long unreadCount = lambdaQuery()
+                .eq(GroupMessage::getGroupId, groupId)
+                .ne(GroupMessage::getSenderId, userId)
+                .gt(GroupMessage::getId, readPosition)
+                .ge(GroupMessage::getSendTime, LocalDateTime.now().minusDays(30))
+                .count();
+        return GroupMessageStateVo.builder()
+                .latestMessageId(latest == null ? 0L : latest.getId())
+                .latestSeq(latest == null ? 0L : latest.getSeqNo())
+                .myReadMessageId(readPosition)
+                .unreadCount(unreadCount)
+                .build();
+    }
 
-        log.info("标记群聊消息已读成功, userId = {}, groupId = {}, lastReadTime = {}", userId, groupId, lastReadTime);
+    private void checkMember(Long groupId, Long userId) {
+        // 授权直接查库，避免命中尚未失效的 is_member 缓存。
+        boolean member = groupMemberService.lambdaQuery()
+                .eq(GroupMember::getGroupId, groupId)
+                .eq(GroupMember::getUserId, userId)
+                .exists();
+        if (!member) {
+            throw new BizException("您不是该群成员，无权限操作群消息");
+        }
+    }
+
+    private GroupMessage latestMessage(Long groupId) {
+        return lambdaQuery()
+                .select(GroupMessage::getId, GroupMessage::getSeqNo)
+                .eq(GroupMessage::getGroupId, groupId)
+                .orderByDesc(GroupMessage::getSeqNo)
+                .last("LIMIT 1")
+                .one();
+    }
+
+    private GroupMessageVo toVo(GroupMessage message, Long userId, long readPosition) {
+        GroupMessageVo vo = new GroupMessageVo();
+        BeanUtils.copyProperties(message, vo);
+        boolean read = userId.equals(message.getSenderId()) || message.getId() <= readPosition;
+        vo.setStatus(read ? MessageStatusType.READ.code() : MessageStatusType.UNREAD.code());
+        return vo;
     }
 }

@@ -50,10 +50,12 @@ build/
 /src/main/resources/db/
 /src/main/resources/jmeter/
 
-# Keep the Outbox migration reviewable.
+# Keep database initialization and migrations reviewable.
 !/db/
 /db/*
+!/db/init.sql
 !/db/migration/
 /db/migration/*
 !/db/migration/20261105_create_im_message_outbox.sql
+!/db/migration/20261109_message_sequence.sql
 im-server/src/test/java/com/june/im

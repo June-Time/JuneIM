@@ -18,10 +18,17 @@ public class PrivateMessage {
 
     private Long receiverId;
 
+    /** 双方共享的会话键：较小用户 ID_较大用户 ID。 */
+    private String convKey;
+
+    /** 会话内递增序号；回滚允许留下空洞，不代表全局顺序。 */
+    private Long seqNo;
+
     private Integer contentType;
 
     private String content;
 
+    /** 接收方的阅读状态：0 未读，1 已读。 */
     private Integer status;
 
     private LocalDateTime sendTime;

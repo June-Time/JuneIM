@@ -2,6 +2,7 @@ package com.june.im.model.message;
 
 import lombok.AllArgsConstructor;
 
+/** 阅读状态，与客户端发送进度、MQ 发布状态和本地网络写出结果分别维护。 */
 @AllArgsConstructor
 public enum MessageStatusType {
 

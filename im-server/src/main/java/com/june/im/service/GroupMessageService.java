@@ -2,17 +2,19 @@ package com.june.im.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.june.im.dto.GroupMessageDto;
+import com.june.im.dto.GroupMessageReadDto;
+import com.june.im.dto.GroupMessageSyncDto;
 import com.june.im.entity.GroupMessage;
-import jakarta.validation.Valid;
-
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
+import com.june.im.vo.GroupMessageStateVo;
+import com.june.im.vo.GroupMessageVo;
+import com.june.im.vo.MessageSyncVo;
 
 public interface GroupMessageService extends IService<GroupMessage> {
-    void send(@Valid GroupMessageDto groupMessageDto);
+    GroupMessage send(GroupMessageDto groupMessageDto);
 
-    Map<Long, List<GroupMessage>> sendOfflineMessage(LocalDateTime lastTime);
+    MessageSyncVo<GroupMessageVo> sync(GroupMessageSyncDto dto);
 
-    void read(Long groupId, LocalDateTime lastReadTime);
+    GroupMessageStateVo read(GroupMessageReadDto dto);
+
+    GroupMessageStateVo state(Long groupId);
 }

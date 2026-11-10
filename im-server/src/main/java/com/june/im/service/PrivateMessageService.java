@@ -2,17 +2,19 @@ package com.june.im.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.june.im.dto.PrivateMessageDto;
+import com.june.im.dto.PrivateMessageReadDto;
+import com.june.im.dto.PrivateMessageSyncDto;
 import com.june.im.entity.PrivateMessage;
-
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
+import com.june.im.vo.MessageSyncVo;
+import com.june.im.vo.PrivateMessageStateVo;
 
 public interface PrivateMessageService extends IService<PrivateMessage> {
-    void send(PrivateMessageDto privateMessageDto);
+    PrivateMessage send(PrivateMessageDto privateMessageDto);
 
-    Map<Long, List<PrivateMessage>> sendOfflineMessage(LocalDateTime lastTime);
+    MessageSyncVo<PrivateMessage> sync(PrivateMessageSyncDto dto);
 
-    void read(Long friendId);
+    PrivateMessageStateVo read(PrivateMessageReadDto dto);
+
+    PrivateMessageStateVo state(Long friendId);
 
 }

@@ -42,26 +42,6 @@ public class RabbitMqConfig {
     }
 
     @Bean
-    public Queue privateMessageResultQueue(){
-        return new Queue(RabbitMqConstant.PRIVATE_MESSAGE_RESULT_QUEUE, true);
-    }
-
-    @Bean
-    public Binding privateMessageResultBinding(){
-        return BindingBuilder.bind(privateMessageResultQueue()).to(topicExchange()).with(RabbitMqConstant.PRIVATE_MESSAGE_RESULT_ROUTING_KEY);
-    }
-
-    @Bean
-    public Queue groupMessageResultQueue(){
-        return new Queue(RabbitMqConstant.GROUP_MESSAGE_RESULT_QUEUE, true);
-    }
-
-    @Bean
-    public Binding groupMessageResultBinding(){
-        return BindingBuilder.bind(groupMessageResultQueue()).to(topicExchange()).with(RabbitMqConstant.GROUP_MESSAGE_RESULT_ROUTING_KEY);
-    }
-
-    @Bean
     public MessageConverter messageConverter() {
         return new JacksonJsonMessageConverter();
     }

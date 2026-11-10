@@ -74,7 +74,8 @@ public class NettyChannelHandler extends SimpleChannelInboundHandler<SendMessage
      */
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
-        log.error(cause.getMessage());
+        log.error("WebSocket处理异常, channelId = {}, exceptionType = {}",
+                ctx.channel().id().asLongText(), cause.getClass().getName());
     }
 
     /**

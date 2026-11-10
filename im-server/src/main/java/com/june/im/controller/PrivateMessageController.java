@@ -1,9 +1,14 @@
 package com.june.im.controller;
 
 import com.june.im.common.result.Result;
+import com.june.im.dto.PrivateConversationDto;
 import com.june.im.dto.PrivateMessageDto;
+import com.june.im.dto.PrivateMessageReadDto;
+import com.june.im.dto.PrivateMessageSyncDto;
 import com.june.im.entity.PrivateMessage;
 import com.june.im.service.PrivateMessageService;
+import com.june.im.vo.PrivateMessageStateVo;
+import com.june.im.vo.MessageSyncVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -13,38 +18,35 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-
 @RestController
 @RequestMapping("/message/private")
-@Tag(name = "私聊相关接口")
+@Tag(name = "私聊消息相关接口")
 @RequiredArgsConstructor
 public class PrivateMessageController {
 
-    private final PrivateMessageService privateMessageService;
+    private final PrivateMessageService messageService;
 
     @PostMapping
-    @Operation(summary = "发送私聊消息")
-    public Result send(@Valid @RequestBody PrivateMessageDto privateMessageDto){
-        privateMessageService.send(privateMessageDto);
-        return Result.ok();
+    @Operation(summary = "保存私聊消息并等待发布")
+    public Result<PrivateMessage> send(@Valid @RequestBody PrivateMessageDto dto) {
+        return Result.ok(messageService.send(dto));
     }
 
-    @PostMapping("/offline")
-    @Operation(summary = "获取离线私聊消息")
-    public Result<Map<Long, List<PrivateMessage>>> sendOfflineMessage(LocalDateTime lastTime){
-        Map<Long, List<PrivateMessage>> privateMessageMap = privateMessageService.sendOfflineMessage(lastTime);
-
-        return Result.ok(privateMessageMap);
+    @PostMapping("/sync")
+    @Operation(summary = "按序号分页同步最近30天的私聊消息")
+    public Result<MessageSyncVo<PrivateMessage>> sync(@Valid @RequestBody PrivateMessageSyncDto dto) {
+        return Result.ok(messageService.sync(dto));
     }
 
     @PostMapping("/read")
-    @Operation(summary = "标记私聊消息已读")
-    public Result read(Long friendId){
-        privateMessageService.read(friendId);
+    @Operation(summary = "标记明确消息边界内的私聊消息已读")
+    public Result<PrivateMessageStateVo> read(@Valid @RequestBody PrivateMessageReadDto dto) {
+        return Result.ok(messageService.read(dto));
+    }
 
-        return Result.ok();
+    @PostMapping("/state")
+    @Operation(summary = "查询私聊会话的消息位置和阅读状态")
+    public Result<PrivateMessageStateVo> state(@Valid @RequestBody PrivateConversationDto dto) {
+        return Result.ok(messageService.state(dto.getFriendId()));
     }
 }

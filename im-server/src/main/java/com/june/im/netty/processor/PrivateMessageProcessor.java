@@ -1,92 +1,59 @@
 package com.june.im.netty.processor;
 
+import cn.hutool.core.lang.TypeReference;
 import cn.hutool.json.JSONUtil;
-import com.june.im.common.constant.RabbitMqConstant;
 import com.june.im.entity.PrivateMessage;
-import com.june.im.model.message.*;
+import com.june.im.model.message.MessageType;
+import com.june.im.model.message.ReceiveMessage;
+import com.june.im.model.message.SendMessage;
 import com.june.im.netty.manager.ConnectManager;
 import io.netty.channel.Channel;
-import io.netty.handler.codec.redis.RedisMessageType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
 
 @Component
 @Slf4j
 @RequiredArgsConstructor
-public class PrivateMessageProcessor extends AbstractMessageProcessor<ReceiveMessage<PrivateMessage>>{
+public class PrivateMessageProcessor extends AbstractMessageProcessor<ReceiveMessage<PrivateMessage>> {
 
     private final ConnectManager connectManager;
 
-    private final RabbitTemplate rabbitTemplate;
-
     @Override
     public void process(ReceiveMessage<PrivateMessage> data) {
-        Long receiverId = data.getReceiverIdList().get(0);
-        PrivateMessage privateMessage = data.getData();
-
-        // 结果消息的状态码，默认为成功
-        Integer code = ResultMessageCode.SUCCESS.code();
-        try {
-            Channel channel = connectManager.getChannelByUserId(receiverId);
-
-            if (channel != null) {
-                // 发送消息
-                SendMessage<PrivateMessage> sendMessage = SendMessage.<PrivateMessage>builder()
-                        .type(MessageType.PRIVATE_MESSAGE.code())
-                        .data(privateMessage)
-                        .build();
-
-                channel.writeAndFlush(sendMessage);
-
-                log.info("接收私聊消息成功, senderId = {}, receiverId = {}, data = {}",
-                        privateMessage.getSenderId(), receiverId, privateMessage);
-            }else {
-                code = ResultMessageCode.NOT_ONLINE.code();
-
-                log.warn("接收私聊消息失败,senderId = {}, receiverId = {}, data = {}",
-                        privateMessage.getSenderId(), receiverId, privateMessage);
-            }
-        } catch (Exception e) {
-            code = ResultMessageCode.ERROR.code();
-
-            log.error("接收私聊消息失败,senderId = {}, receiverId = {}, data = {}",
-                    privateMessage.getSenderId(), receiverId, privateMessage, e);
-        }
-
-        // 发送结果消息并带上对应的状态码
-        sendResultMessage(data, code);
-
-    }
-
-    /**
-     *  发送结果消息,用于确认接收方是否收到消息
-     * @param receiveMessage
-     * @param code
-     */
-    private void sendResultMessage(ReceiveMessage<PrivateMessage> receiveMessage, Integer code){
-        PrivateMessage privateMessage = receiveMessage.getData();
-
-        ResultMessage<PrivateMessage> resultMessage = ResultMessage.<PrivateMessage>builder()
-                .senderId(privateMessage.getSenderId())
-                .receiverIdList(receiveMessage.getReceiverIdList())
-                .code(code)
-                .data(privateMessage)
+        PrivateMessage message = data.getData();
+        SendMessage<PrivateMessage> sendMessage = SendMessage.<PrivateMessage>builder()
+                .type(MessageType.PRIVATE_MESSAGE.code())
+                .data(message)
                 .build();
-
-        rabbitTemplate.convertAndSend(RabbitMqConstant.EXCHANGE_TOPIC_NAME,
-                RabbitMqConstant.PRIVATE_MESSAGE_RESULT_ROUTING_KEY,
-                resultMessage);
-
+        for (Long receiverId : data.getReceiverIdList()) {
+            Channel channel = connectManager.getChannelByUserId(receiverId);
+            if (channel == null || !channel.isActive()) {
+                log.debug("私聊接收方未连接，等待游标同步, messageId = {}, receiverId = {}",
+                        message.getId(), receiverId);
+                continue;
+            }
+            try {
+                // Future 只能说明本地写出结果，不能作为客户端送达或已读凭据。
+                channel.writeAndFlush(sendMessage).addListener(future -> {
+                    if (future.isSuccess()) {
+                        log.debug("私聊消息本地写出完成, messageId = {}, receiverId = {}",
+                                message.getId(), receiverId);
+                    } else {
+                        log.warn("私聊消息本地写出失败，等待游标同步, messageId = {}, receiverId = {}",
+                                message.getId(), receiverId);
+                    }
+                });
+            } catch (RuntimeException e) {
+                log.warn("私聊消息本地写出异常, messageId = {}, receiverId = {}, exceptionType = {}",
+                        message.getId(), receiverId, e.getClass().getName());
+            }
+        }
     }
-
 
     @Override
-    public ReceiveMessage transform(Object data) {
-        return JSONUtil.toBean(JSONUtil.toJsonStr(data), ReceiveMessage.class);
+    public ReceiveMessage<PrivateMessage> transform(Object data) {
+        return JSONUtil.toBean(JSONUtil.toJsonStr(data),
+                new TypeReference<ReceiveMessage<PrivateMessage>>() {}, false);
     }
 }
