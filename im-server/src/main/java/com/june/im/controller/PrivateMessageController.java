@@ -24,29 +24,29 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PrivateMessageController {
 
-    private final PrivateMessageService messageService;
+    private final PrivateMessageService privateMessageService;
 
     @PostMapping
     @Operation(summary = "保存私聊消息并等待发布")
     public Result<PrivateMessage> send(@Valid @RequestBody PrivateMessageDto dto) {
-        return Result.ok(messageService.send(dto));
+        return Result.ok(privateMessageService.send(dto));
     }
 
     @PostMapping("/sync")
     @Operation(summary = "按序号分页同步最近30天的私聊消息")
     public Result<MessageSyncVo<PrivateMessage>> sync(@Valid @RequestBody PrivateMessageSyncDto dto) {
-        return Result.ok(messageService.sync(dto));
+        return Result.ok(privateMessageService.sync(dto));
     }
 
     @PostMapping("/read")
     @Operation(summary = "标记明确消息边界内的私聊消息已读")
     public Result<PrivateMessageStateVo> read(@Valid @RequestBody PrivateMessageReadDto dto) {
-        return Result.ok(messageService.read(dto));
+        return Result.ok(privateMessageService.read(dto));
     }
 
     @PostMapping("/state")
     @Operation(summary = "查询私聊会话的消息位置和阅读状态")
     public Result<PrivateMessageStateVo> state(@Valid @RequestBody PrivateConversationDto dto) {
-        return Result.ok(messageService.state(dto.getFriendId()));
+        return Result.ok(privateMessageService.state(dto.getFriendId()));
     }
 }

@@ -42,6 +42,17 @@ jwt:
 knife4j:
   enable: true
 im:
+  netty:
+    port: ${IM_NETTY_PORT:8090}
+    path: /im
+    reader-idle-seconds: 120
+    routing:
+      route-ttl-seconds: 120
+      confirm-timeout-ms: 5000
+      max-attempts: 3
+      max-reroutes: 1
+      control-threads: 2
+      control-queue-capacity: 200
   outbox:
     scan-interval-ms: 1000
     batch-size: 100

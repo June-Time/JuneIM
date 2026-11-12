@@ -21,18 +21,19 @@ import java.util.concurrent.Executor;
 @Component
 @Slf4j
 public class OutboxDispatcher {
-    private final MessageOutboxMapper mapper;
-    private final OutboxPublisher publisher;
-    private final Executor executor;
-    private final OutboxProperties properties;
+    private final MessageOutboxMapper messageOutboxMapper;
+    private final OutboxPublisher outboxPublisher;
+    private final Executor outboxExecutor;
+    private final OutboxProperties outboxProperties;
     private final Set<Long> scheduled = ConcurrentHashMap.newKeySet();
 
-    public OutboxDispatcher(MessageOutboxMapper mapper, OutboxPublisher publisher,
-                            @Qualifier("outboxExecutor") Executor executor, OutboxProperties properties) {
-        this.mapper = mapper;
-        this.publisher = publisher;
-        this.executor = executor;
-        this.properties = properties;
+    public OutboxDispatcher(MessageOutboxMapper messageOutboxMapper, OutboxPublisher outboxPublisher,
+                            @Qualifier("outboxExecutor") Executor outboxExecutor,
+                            OutboxProperties outboxProperties) {
+        this.messageOutboxMapper = messageOutboxMapper;
+        this.outboxPublisher = outboxPublisher;
+        this.outboxExecutor = outboxExecutor;
+        this.outboxProperties = outboxProperties;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -44,7 +45,7 @@ public class OutboxDispatcher {
     public void dispatchDueMessages() {
         try {
             LocalDateTime scanTime = LocalDateTime.now();
-            Page<MessageOutbox> expiredPage = mapper.selectPage(new Page<>(1, properties.getBatchSize(), false),
+            Page<MessageOutbox> expiredPage = messageOutboxMapper.selectPage(new Page<>(1, outboxProperties.getBatchSize(), false),
                     Wrappers.<MessageOutbox>lambdaQuery()
                             .select(MessageOutbox::getId)
                             .eq(MessageOutbox::getStatus, 1)
@@ -53,18 +54,18 @@ public class OutboxDispatcher {
             for (MessageOutbox outbox : expiredPage.getRecords()) {
                 LocalDateTime recoveryTime = LocalDateTime.now();
                 // 更新时再次校验租约，避免把扫描后已完成或已被其他实例接管的记录重置。
-                mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+                messageOutboxMapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
                         .eq(MessageOutbox::getId, outbox.getId())
                         .eq(MessageOutbox::getStatus, 1)
                         .le(MessageOutbox::getLockUntil, recoveryTime)
                         .set(MessageOutbox::getStatus, 0)
                         .set(MessageOutbox::getLockToken, null)
                         .set(MessageOutbox::getLockUntil, null)
-                        .set(MessageOutbox::getLastError, "Publish lease expired; delivery outcome unknown")
+                        .set(MessageOutbox::getLastError, "消息发布租约已过期，投递结果未知")
                         .set(MessageOutbox::getNextRetryTime, recoveryTime)
                         .set(MessageOutbox::getUpdateTime, recoveryTime));
             }
-            Page<MessageOutbox> duePage = mapper.selectPage(new Page<>(1, properties.getBatchSize(), false),
+            Page<MessageOutbox> duePage = messageOutboxMapper.selectPage(new Page<>(1, outboxProperties.getBatchSize(), false),
                     Wrappers.<MessageOutbox>lambdaQuery()
                             .select(MessageOutbox::getId)
                             .eq(MessageOutbox::getStatus, 0)
@@ -83,9 +84,9 @@ public class OutboxDispatcher {
             return;
         }
         try {
-            executor.execute(() -> {
+            outboxExecutor.execute(() -> {
                 try {
-                    publisher.publish(id);
+                    outboxPublisher.publish(id);
                 } catch (RuntimeException exception) {
                     log.warn("本地消息发布任务异常, id = {}, reason = {}", id, exception.getClass().getSimpleName());
                 } finally {

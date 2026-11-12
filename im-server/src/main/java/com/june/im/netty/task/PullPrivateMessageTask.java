@@ -6,6 +6,7 @@ import com.june.im.model.message.ReceiveMessage;
 import com.june.im.netty.factory.ProcessorFactory;
 import com.june.im.netty.processor.AbstractMessageProcessor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
@@ -16,9 +17,10 @@ public class PullPrivateMessageTask extends AbstractPullMessageTask<ReceiveMessa
     private final ProcessorFactory processorFactory;
 
     @Override
-    @RabbitListener(queues = RabbitMqConstant.PRIVATE_MESSAGE_QUEUE)
-    public void pullMessage(ReceiveMessage<PrivateMessage> data) {
+    @RabbitListener(id = RabbitMqConstant.PRIVATE_ROUTER_LISTENER, queues = RabbitMqConstant.PRIVATE_MESSAGE_QUEUE,
+            containerFactory = "routingRabbitListenerContainerFactory", autoStartup = "false")
+    public void pullMessage(ReceiveMessage<PrivateMessage> data, Message message) {
         AbstractMessageProcessor processor = processorFactory.createProcessor(data.getType());
-        processor.process(data);
+        processor.process(data, message.getMessageProperties().getMessageId());
     }
 }

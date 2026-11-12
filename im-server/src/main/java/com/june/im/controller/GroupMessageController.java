@@ -25,29 +25,29 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class GroupMessageController {
 
-    private final GroupMessageService messageService;
+    private final GroupMessageService groupMessageService;
 
     @PostMapping
     @Operation(summary = "保存群聊消息并等待发布")
     public Result<GroupMessage> send(@Valid @RequestBody GroupMessageDto dto) {
-        return Result.ok(messageService.send(dto));
+        return Result.ok(groupMessageService.send(dto));
     }
 
     @PostMapping("/sync")
     @Operation(summary = "按序号分页同步最近30天的群聊消息")
     public Result<MessageSyncVo<GroupMessageVo>> sync(@Valid @RequestBody GroupMessageSyncDto dto) {
-        return Result.ok(messageService.sync(dto));
+        return Result.ok(groupMessageService.sync(dto));
     }
 
     @PostMapping("/read")
     @Operation(summary = "标记明确消息边界内的群聊消息已读")
     public Result<GroupMessageStateVo> read(@Valid @RequestBody GroupMessageReadDto dto) {
-        return Result.ok(messageService.read(dto));
+        return Result.ok(groupMessageService.read(dto));
     }
 
     @PostMapping("/state")
     @Operation(summary = "查询群聊会话的消息位置和阅读状态")
     public Result<GroupMessageStateVo> state(@Valid @RequestBody GroupConversationDto dto) {
-        return Result.ok(messageService.state(dto.getGroupId()));
+        return Result.ok(groupMessageService.state(dto.getGroupId()));
     }
 }

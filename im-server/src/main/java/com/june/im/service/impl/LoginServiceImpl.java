@@ -2,7 +2,6 @@ package com.june.im.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.june.im.common.constant.RedisKey;
 import com.june.im.common.constant.StatusConstant;
 import com.june.im.common.constant.TokenConstant;
 import com.june.im.common.context.UserContext;
@@ -15,14 +14,15 @@ import com.june.im.dto.RefreshDto;
 import com.june.im.dto.RegisterDto;
 import com.june.im.entity.User;
 import com.june.im.mapper.UserMapper;
-import com.june.im.netty.manager.ConnectManager;
+import com.june.im.netty.route.NodeMessageRouter;
+import com.june.im.netty.route.UserRoute;
+import com.june.im.netty.route.UserRouteService;
 import com.june.im.service.LoginService;
 import com.june.im.vo.LoginVo;
 import com.june.im.vo.RefreshVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -36,9 +36,9 @@ public class LoginServiceImpl implements LoginService {
 
     private final JwtUtil jwtUtil;
 
-    private final RedisTemplate redisTemplate;
+    private final UserRouteService userRouteService;
 
-    private final ConnectManager connectManager;
+    private final NodeMessageRouter nodeMessageRouter;
 
     /**
      * 登录
@@ -131,9 +131,11 @@ public class LoginServiceImpl implements LoginService {
     public void logout() {
         Long userId = UserContext.getUserId();
 
-        // 删除心跳及解绑用户与频道关系
-        redisTemplate.delete(RedisKey.HEARTBEAT_KEY + userId);
-        connectManager.removeUser(userId);
+        UserRoute route = userRouteService.find(userId);
+        if (route != null) {
+            userRouteService.remove(userId, route);
+            nodeMessageRouter.closeConnection(userId, route);
+        }
 
         log.info("用户登出成功, userId = {}", userId);
     }

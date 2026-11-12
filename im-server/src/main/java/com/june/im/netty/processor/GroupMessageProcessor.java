@@ -3,52 +3,30 @@ package com.june.im.netty.processor;
 import cn.hutool.core.lang.TypeReference;
 import cn.hutool.json.JSONUtil;
 import com.june.im.entity.GroupMessage;
-import com.june.im.model.message.MessageType;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.model.message.SendMessage;
-import com.june.im.netty.manager.ConnectManager;
-import io.netty.channel.Channel;
+import com.june.im.netty.route.NodeMessageRouter;
+import com.june.im.netty.route.UserRoute;
+import com.june.im.netty.route.UserRouteService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
+
 @Component
-@Slf4j
 @RequiredArgsConstructor
 public class GroupMessageProcessor extends AbstractMessageProcessor<ReceiveMessage<GroupMessage>> {
-
-    private final ConnectManager connectManager;
+    private final NodeMessageRouter nodeMessageRouter;
+    private final UserRouteService userRouteService;
 
     @Override
-    public void process(ReceiveMessage<GroupMessage> data) {
-        GroupMessage message = data.getData();
-        SendMessage<GroupMessage> sendMessage = SendMessage.<GroupMessage>builder()
-                .type(MessageType.GROUP_MESSAGE.code())
-                .data(message)
+    public void process(ReceiveMessage<GroupMessage> data, String messageId) {
+        SendMessage<Object> message = SendMessage.builder()
+                .type(data.getType())
+                .data(data.getData())
                 .build();
-        for (Long receiverId : data.getReceiverIdList()) {
-            Channel channel = connectManager.getChannelByUserId(receiverId);
-            if (channel == null || !channel.isActive()) {
-                log.debug("群聊接收方未连接，等待游标同步, messageId = {}, receiverId = {}",
-                        message.getId(), receiverId);
-                continue;
-            }
-            try {
-                // Future 只能说明本地写出结果，不能作为客户端送达或已读凭据。
-                channel.writeAndFlush(sendMessage).addListener(future -> {
-                    if (future.isSuccess()) {
-                        log.debug("群聊消息本地写出完成, messageId = {}, receiverId = {}",
-                                message.getId(), receiverId);
-                    } else {
-                        log.warn("群聊消息本地写出失败，等待游标同步, messageId = {}, receiverId = {}",
-                                message.getId(), receiverId);
-                    }
-                });
-            } catch (RuntimeException e) {
-                log.warn("群聊消息本地写出异常, messageId = {}, receiverId = {}, exceptionType = {}",
-                        message.getId(), receiverId, e.getClass().getName());
-            }
-        }
+        Map<Long, UserRoute> currentRoutes = userRouteService.findAll(data.getReceiverIdList());
+        nodeMessageRouter.forward(message, currentRoutes, 0, messageId);
     }
 
     @Override

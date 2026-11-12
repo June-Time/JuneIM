@@ -18,21 +18,22 @@ import java.time.LocalDateTime;
 
 @Service
 public class OutboxServiceImpl implements OutboxService {
-    private final MessageOutboxMapper mapper;
-    private final MessageConverter converter;
-    private final ApplicationEventPublisher events;
+    private final MessageOutboxMapper messageOutboxMapper;
+    private final MessageConverter messageConverter;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
-    public OutboxServiceImpl(MessageOutboxMapper mapper, @Qualifier("messageConverter") MessageConverter converter,
-                             ApplicationEventPublisher events) {
-        this.mapper = mapper;
-        this.converter = converter;
-        this.events = events;
+    public OutboxServiceImpl(MessageOutboxMapper messageOutboxMapper,
+                             @Qualifier("messageConverter") MessageConverter messageConverter,
+                             ApplicationEventPublisher applicationEventPublisher) {
+        this.messageOutboxMapper = messageOutboxMapper;
+        this.messageConverter = messageConverter;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     /** 必须加入聊天记录的事务；序列化、插入失败均由调用方事务一起回滚。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(Long messageId, ReceiveMessage<?> message, String exchange, String routingKey) {
-        String payload = new String(converter.toMessage(message, new MessageProperties()).getBody(),
+        String payload = new String(messageConverter.toMessage(message, new MessageProperties()).getBody(),
                 StandardCharsets.UTF_8);
         LocalDateTime now = LocalDateTime.now();
         MessageOutbox outbox = MessageOutbox.builder()
@@ -47,9 +48,9 @@ public class OutboxServiceImpl implements OutboxService {
                 .createTime(now)
                 .updateTime(now)
                 .build();
-        if (mapper.insert(outbox) != 1) {
+        if (messageOutboxMapper.insert(outbox) != 1) {
             throw new IllegalStateException("本地消息保存失败");
         }
-        events.publishEvent(new OutboxMessageCreated(outbox.getId()));
+        applicationEventPublisher.publishEvent(new OutboxMessageCreated(outbox.getId()));
     }
 }

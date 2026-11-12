@@ -1,5 +1,6 @@
 package com.june.im.config;
 
+import com.june.im.config.properties.OutboxProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,17 +11,17 @@ import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@EnableConfigurationProperties(com.june.im.config.properties.OutboxProperties.class)
+@EnableConfigurationProperties(OutboxProperties.class)
 public class OutboxConfig {
     @Bean
-    public ThreadPoolTaskExecutor outboxExecutor(com.june.im.config.properties.OutboxProperties properties) {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(properties.getWorkerThreads());
-        executor.setMaxPoolSize(properties.getWorkerThreads());
-        executor.setQueueCapacity(properties.getQueueCapacity());
-        executor.setThreadNamePrefix("im-outbox-");
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
-        executor.setAwaitTerminationSeconds(10);
-        return executor;
+    public ThreadPoolTaskExecutor outboxExecutor(OutboxProperties outboxProperties) {
+        ThreadPoolTaskExecutor outboxExecutor = new ThreadPoolTaskExecutor();
+        outboxExecutor.setCorePoolSize(outboxProperties.getWorkerThreads());
+        outboxExecutor.setMaxPoolSize(outboxProperties.getWorkerThreads());
+        outboxExecutor.setQueueCapacity(outboxProperties.getQueueCapacity());
+        outboxExecutor.setThreadNamePrefix("im-outbox-");
+        outboxExecutor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        outboxExecutor.setAwaitTerminationSeconds(10);
+        return outboxExecutor;
     }
 }

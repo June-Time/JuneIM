@@ -6,71 +6,36 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
+/** 只维护本进程的具体连接，用户的当前连接归属统一以 Redis 为准。 */
 @Component
 public class ConnectManager {
+    private final Map<String, Channel> channels = new ConcurrentHashMap<>();
 
-    private final AtomicLong channelIdGenerator = new AtomicLong();
-
-    private final Map<Long, Channel> channelMap = new ConcurrentHashMap<>();
-
-    private final Map<Long, Long> userChannelIdMap = new ConcurrentHashMap<>();
-
-    /**
-     * 为连接分配自增 ID 并绑定用户路由。
-     *
-     * @param userId
-     * @param channel
-     */
-    public long bind(Long userId, Channel channel){
-        Long previousChannelId = channel.attr(ChannelAttrKey.CHANNEL_ID).get();
-        if (previousChannelId != null) {
-            removeChannel(previousChannelId);
-        }
-
-        long channelId = channelIdGenerator.incrementAndGet();
-        channel.attr(ChannelAttrKey.CHANNEL_ID).set(channelId);
-        channelMap.put(channelId, channel);
-        userChannelIdMap.put(userId, channelId);
-        return channelId;
+    public void bind(Long userId, String sessionId, Channel channel) {
+        channel.attr(ChannelAttrKey.USER_ID).set(userId);
+        channel.attr(ChannelAttrKey.SESSION_ID).set(sessionId);
+        channels.put(sessionId, channel);
     }
 
-    /**
-     * 根据用户 ID 获取当前连接。
-     *
-     * @param userId
-     * @return
-     */
-    public Channel getChannelByUserId(Long userId){
-        Long channelId = userChannelIdMap.get(userId);
-        return channelId == null ? null : channelMap.get(channelId);
+    public Channel getChannel(Long userId, String sessionId) {
+        Channel channel = channels.get(sessionId);
+        return channel != null && userId.equals(channel.attr(ChannelAttrKey.USER_ID).get()) ? channel : null;
     }
 
-    /**
-     * 移除指定连接，并在它仍是用户当前连接时清理用户索引。
-     *
-     * @param channelId
-     */
-    public void removeChannel(Long channelId) {
-        Channel channel = channelMap.remove(channelId);
+    public void removeChannel(String sessionId) {
+        channels.remove(sessionId);
+    }
+
+    public void close(Long userId, String sessionId) {
+        Channel channel = getChannel(userId, sessionId);
         if (channel != null) {
-            Long userId = channel.attr(ChannelAttrKey.USER_ID).get();
-            userChannelIdMap.remove(userId, channelId);
+            channel.close();
         }
     }
 
-    /**
-     * 移除用户当前连接的路由和通道记录。
-     *
-     * @param userId
-     */
-    public void removeUser(Long userId) {
-        Long channelId = userChannelIdMap.remove(userId);
-        if (channelId != null) {
-            channelMap.remove(channelId);
-        }
+    /** 返回当前连接快照，供停机清理使用。 */
+    public Map<String, Channel> getChannels() {
+        return Map.copyOf(channels);
     }
-
-    //TODO 部分功能待实现
 }

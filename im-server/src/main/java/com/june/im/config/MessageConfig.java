@@ -14,14 +14,14 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 public class MessageConfig {
 
     @Bean(destroyMethod = "shutdown")
-    public RedissonClient redissonClient(DataRedisProperties properties) {
+    public RedissonClient redissonClient(DataRedisProperties dataRedisProperties) {
         Config config = new Config();
-        String scheme = properties.getSsl().isEnabled() ? "rediss://" : "redis://";
+        String scheme = dataRedisProperties.getSsl().isEnabled() ? "rediss://" : "redis://";
         config.useSingleServer()
-                .setAddress(scheme + properties.getHost() + ":" + properties.getPort())
-                .setDatabase(properties.getDatabase())
-                .setUsername(properties.getUsername())
-                .setPassword(properties.getPassword());
+                .setAddress(scheme + dataRedisProperties.getHost() + ":" + dataRedisProperties.getPort())
+                .setDatabase(dataRedisProperties.getDatabase())
+                .setUsername(dataRedisProperties.getUsername())
+                .setPassword(dataRedisProperties.getPassword());
         return Redisson.create(config);
     }
 

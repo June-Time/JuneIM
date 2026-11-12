@@ -16,7 +16,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler
     public Result<Void> BizExceptionHandler(BizException e) {
-        log.warn("BizException: {}", e.getMessage());
+        log.warn("业务异常, reason = {}", e.getMessage());
 
         return Result.error(e.getMessage());
     }

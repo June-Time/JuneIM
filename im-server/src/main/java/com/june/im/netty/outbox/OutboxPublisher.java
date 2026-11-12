@@ -26,9 +26,9 @@ import java.util.concurrent.TimeoutException;
 @Slf4j
 @RequiredArgsConstructor
 public class OutboxPublisher {
-    private final MessageOutboxMapper mapper;
+    private final MessageOutboxMapper messageOutboxMapper;
     private final RabbitTemplate rabbitTemplate;
-    private final OutboxProperties properties;
+    private final OutboxProperties outboxProperties;
 
     /** 每次 Mapper 调用独立提交，绝不在等待网络确认时占用数据库事务。 */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -36,19 +36,19 @@ public class OutboxPublisher {
         String token = UUID.randomUUID().toString();
         LocalDateTime claimTime = LocalDateTime.now();
         // 抢占条件和状态变更在同一条 UPDATE 中完成，复用同一时间判断到期和计算租约。
-        int claimed = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+        int claimed = messageOutboxMapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
                 .eq(MessageOutbox::getId, id)
                 .eq(MessageOutbox::getStatus, 0)
                 .le(MessageOutbox::getNextRetryTime, claimTime)
                 .set(MessageOutbox::getStatus, 1)
                 .set(MessageOutbox::getLockToken, token)
-                .set(MessageOutbox::getLockUntil, claimTime.plusSeconds(properties.getLeaseSeconds()))
+                .set(MessageOutbox::getLockUntil, claimTime.plusSeconds(outboxProperties.getLeaseSeconds()))
                 .setIncrBy(MessageOutbox::getAttemptCount, 1)
                 .set(MessageOutbox::getUpdateTime, claimTime));
         if (claimed != 1) {
             return;
         }
-        MessageOutbox outbox = mapper.selectById(id);
+        MessageOutbox outbox = messageOutboxMapper.selectById(id);
         if (outbox == null || !token.equals(outbox.getLockToken())) {
             return;
         }
@@ -64,29 +64,29 @@ public class OutboxPublisher {
             CorrelationData correlation = new CorrelationData(id + ":" + token);
             rabbitTemplate.send(outbox.getExchangeName(), outbox.getRoutingKey(), message, correlation);
             CorrelationData.Confirm confirm = correlation.getFuture()
-                    .get(properties.getConfirmTimeoutMs(), TimeUnit.MILLISECONDS);
+                    .get(outboxProperties.getConfirmTimeoutMs(), TimeUnit.MILLISECONDS);
             // Spring AMQP 在完成 confirm future 前设置 returned；ACK 也可能伴随 NO_ROUTE。
             if (correlation.getReturned() != null) {
-                failure = "Broker returned message, replyCode=" + correlation.getReturned().getReplyCode();
+                failure = "消息被消息代理退回, replyCode = " + correlation.getReturned().getReplyCode();
             } else if (!confirm.ack()) {
-                failure = "Broker NACK";
+                failure = "消息代理返回NACK";
             } else {
                 failure = null;
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            failure = "Publisher interrupted; delivery outcome unknown";
+            failure = "消息发布被中断，投递结果未知";
         } catch (TimeoutException exception) {
-            failure = "Publisher confirm timed out; delivery outcome unknown";
+            failure = "消息发布确认超时，投递结果未知";
         } catch (RuntimeException | ExecutionException exception) {
             // 不保存供应方异常正文，避免消息内容或连接凭据进入日志和本地消息表。
-            failure = "Publish failed: " + exception.getClass().getSimpleName();
+            failure = "消息发布失败, exceptionType = " + exception.getClass().getSimpleName();
         }
 
         LocalDateTime completedTime = LocalDateTime.now();
         if (failure != null) {
             long delay = retryDelaySeconds(outbox.getAttemptCount());
-            int updated = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+            int updated = messageOutboxMapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
                     .eq(MessageOutbox::getId, id)
                     .eq(MessageOutbox::getStatus, 1)
                     .eq(MessageOutbox::getLockToken, token)
@@ -104,7 +104,7 @@ public class OutboxPublisher {
         }
 
         // 确认成功后的数据库写入失败时保持 SENDING，由租约恢复；不提前当作发送失败。
-        int updated = mapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
+        int updated = messageOutboxMapper.update(Wrappers.<MessageOutbox>lambdaUpdate()
                 .eq(MessageOutbox::getId, id)
                 .eq(MessageOutbox::getStatus, 1)
                 .eq(MessageOutbox::getLockToken, token)

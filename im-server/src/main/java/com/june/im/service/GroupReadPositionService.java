@@ -23,17 +23,17 @@ public class GroupReadPositionService {
             return current
             """, String.class);
 
-    private final StringRedisTemplate redisTemplate;
+    private final StringRedisTemplate stringRedisTemplate;
 
     public long get(Long groupId, Long userId) {
-        String position = redisTemplate.<String, String>opsForHash()
+        String position = stringRedisTemplate.<String, String>opsForHash()
                 .get(RedisKey.GROUP_MESSAGE_READ_POSITION + groupId, userId.toString());
         return position == null ? 0 : Long.parseLong(position);
     }
 
     /** ID 以正整数十进制字符串比较，整个更新在 Redis 内原子完成。 */
     public void advance(Long groupId, Long userId, Long messageId) {
-        redisTemplate.execute(ADVANCE_POSITION,
+        stringRedisTemplate.execute(ADVANCE_POSITION,
                 List.of(RedisKey.GROUP_MESSAGE_READ_POSITION + groupId),
                 userId.toString(), messageId.toString());
     }
