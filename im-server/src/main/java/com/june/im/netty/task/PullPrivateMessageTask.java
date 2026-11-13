@@ -12,11 +12,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class PullPrivateMessageTask extends AbstractPullMessageTask<ReceiveMessage<PrivateMessage>>{
+public class PullPrivateMessageTask {
 
     private final ProcessorFactory processorFactory;
 
-    @Override
     @RabbitListener(id = RabbitMqConstant.PRIVATE_ROUTER_LISTENER, queues = RabbitMqConstant.PRIVATE_MESSAGE_QUEUE,
             containerFactory = "routingRabbitListenerContainerFactory", autoStartup = "false")
     public void pullMessage(ReceiveMessage<PrivateMessage> data, Message message) {

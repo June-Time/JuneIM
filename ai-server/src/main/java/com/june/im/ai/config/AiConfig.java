@@ -1,6 +1,5 @@
 package com.june.im.ai.config;
 
-import com.june.im.ai.config.properties.AiProperties;
 import com.june.im.ai.config.properties.DeepSeekProperties;
 import com.june.im.ai.tool.ChatTool;
 import com.june.im.ai.tool.FileTool;
@@ -40,7 +39,7 @@ import java.util.List;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "ai", name = "enabled", havingValue = "true")
-@EnableConfigurationProperties({AiProperties.class, DeepSeekProperties.class})
+@EnableConfigurationProperties(DeepSeekProperties.class)
 @Slf4j
 public class AiConfig {
 

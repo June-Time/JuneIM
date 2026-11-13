@@ -1,11 +1,10 @@
 package com.june.im.ai.tool;
 
 import com.june.im.ai.im.ImQueryClient;
-import com.june.im.ai.tool.model.AiChatMessage;
 import com.june.im.common.exception.BizException;
+import com.june.im.contract.AiChatMessage;
 import com.june.im.contract.ChatSearchRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,7 +22,6 @@ import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
-@Slf4j
 @ConditionalOnProperty(prefix = "ai", name = "enabled", havingValue = "true")
 public class ChatTool {
     private static final int DEFAULT_LIMIT = 30;
@@ -44,9 +42,9 @@ public class ChatTool {
             @ToolParam(description = "最多读取的最近消息数量，默认30，允许1至100，不提供分页。", required = false) Integer limit) {
         TimeRange range = getTimeRange(startTime, endTime);
         int size = getLimit(limit);
-        return imQueryClient.searchPrivate(new ChatSearchRequest(friendId, normalize(keyword),
-                        format(range.start()), format(range.end()), size)).stream()
-                .map(this::toMessage).toList();
+        ChatSearchRequest request = new ChatSearchRequest(friendId, keyword == null ? null : keyword.strip(),
+                range.start().format(TIME_FORMAT), range.end().format(TIME_FORMAT), size);
+        return imQueryClient.searchPrivate(request);
     }
 
     @Tool(description = "搜索指定群的文本聊天记录。仅当前群成员可用，允许读取入群前历史。可按关键词过滤，取范围内最近若干条并按时间升序返回。时间为东八区 yyyy-MM-dd HH:mm:ss，两端省略默认最近24小时，开始包含、结束不包含。不修改已读状态。")
@@ -58,9 +56,9 @@ public class ChatTool {
             @ToolParam(description = "最多读取的最近消息数量，默认30，允许1至100，不提供分页。", required = false) Integer limit) {
         TimeRange range = getTimeRange(startTime, endTime);
         int size = getLimit(limit);
-        return imQueryClient.searchGroup(new ChatSearchRequest(groupId, normalize(keyword),
-                        format(range.start()), format(range.end()), size)).stream()
-                .map(this::toMessage).toList();
+        ChatSearchRequest request = new ChatSearchRequest(groupId, keyword == null ? null : keyword.strip(),
+                range.start().format(TIME_FORMAT), range.end().format(TIME_FORMAT), size);
+        return imQueryClient.searchGroup(request);
     }
 
     @Tool(description = "为整理当前用户与指定好友的私聊摘要获取真实文本记录。返回原始消息列表，由你根据这些记录生成摘要，不返回已生成的摘要。默认最近24小时的最近30条，最多100条；只有当前好友可查询，不创建待办或保存记忆。")
@@ -107,10 +105,5 @@ public class ChatTool {
         return size;
     }
 
-    private String normalize(String value) { return value == null ? null : value.strip(); }
-    private String format(LocalDateTime value) { return value.format(TIME_FORMAT); }
-    private AiChatMessage toMessage(com.june.im.contract.AiChatMessage message) {
-        return new AiChatMessage(message.messageId(), message.senderId(), message.sendTime(), message.content());
-    }
     private record TimeRange(LocalDateTime start, LocalDateTime end) {}
 }

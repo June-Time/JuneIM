@@ -1,9 +1,8 @@
 package com.june.im.ai.tool;
 
-import com.june.im.ai.tool.model.AiGroupInfo;
 import com.june.im.ai.im.ImQueryClient;
+import com.june.im.contract.AiGroupInfo;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,7 +16,6 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-@Slf4j
 @ConditionalOnProperty(prefix = "ai", name = "enabled", havingValue = "true")
 public class GroupTool {
 
@@ -29,7 +27,7 @@ public class GroupTool {
         if (groupId == null || groupId <= 0) {
             throw new IllegalArgumentException("群组ID必须为正整数");
         }
-        return toAiGroupInfo(imQueryClient.groupById(groupId));
+        return imQueryClient.groupById(groupId);
     }
 
     @Tool(description = "根据完整群名精确查询当前登录用户已加入的群组，按群ID倒序最多返回10个候选，仅包含群ID和群名。同名群可能有多个，必须展示候选供用户明确选择，不能擅自选取第一条；空列表表示已加入群组中没有匹配。")
@@ -38,7 +36,7 @@ public class GroupTool {
         if (!StringUtils.hasText(groupName)) {
             throw new IllegalArgumentException("群组名称不能为空");
         }
-        return imQueryClient.groupsByName(groupName.strip()).stream().map(this::toAiGroupInfo).toList();
+        return imQueryClient.groupsByName(groupName.strip());
     }
 
     @Tool(description = "按群名关键词模糊查询当前登录用户已加入的群组，按群ID倒序最多返回10个候选，仅包含群ID和群名。可能还有更多匹配，可缩小关键词；多个候选不得擅自选取第一条。空列表不代表全站不存在该群。")
@@ -47,10 +45,6 @@ public class GroupTool {
         if (!StringUtils.hasText(keyword)) {
             throw new IllegalArgumentException("群组查询关键词不能为空");
         }
-        return imQueryClient.searchGroups(keyword.strip()).stream().map(this::toAiGroupInfo).toList();
-    }
-
-    private AiGroupInfo toAiGroupInfo(com.june.im.contract.AiGroupInfo group) {
-        return new AiGroupInfo(group.groupId(), group.groupName());
+        return imQueryClient.searchGroups(keyword.strip());
     }
 }
