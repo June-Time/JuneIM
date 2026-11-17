@@ -18,7 +18,6 @@ import com.june.im.model.message.MessageType;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.service.GroupMemberService;
 import com.june.im.service.GroupMessageService;
-import com.june.im.service.GroupReadPositionService;
 import com.june.im.service.MessageSequenceService;
 import com.june.im.service.OutboxService;
 import com.june.im.vo.GroupMessageStateVo;
@@ -27,6 +26,9 @@ import com.june.im.vo.MessageSyncVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,10 +41,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, GroupMessage> implements GroupMessageService {
 
+    private static final RedisScript<String> ADVANCE_READ_POSITION = RedisScript.of(
+            new ClassPathResource("lua/advance_read_position.lua"), String.class);
+
     private final GroupMemberService groupMemberService;
     private final OutboxService outboxService;
     private final MessageSequenceService messageSequenceService;
-    private final GroupReadPositionService groupReadPositionService;
+    private final StringRedisTemplate stringRedisTemplate;
 
     @Override
     @RedisLock(prefixKey = RedisKey.GROUP_MESSAGE_LOCK, key = "#dto.groupId")
@@ -108,7 +113,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 .lt(GroupMessage::getSendTime, retentionStart)
                 .exists();
 
-        long readPosition = groupReadPositionService.get(groupId, userId);
+        long readPosition = getReadPosition(groupId, userId);
         List<GroupMessageVo> vos = messages.stream()
                 .map(message -> toVo(message, userId, readPosition)).toList();
         return MessageSyncVo.<GroupMessageVo>builder()
@@ -132,7 +137,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (!belongsToGroup) {
             throw new BizException("已读消息不属于当前群聊");
         }
-        groupReadPositionService.advance(dto.getGroupId(), userId, dto.getMessageId());
+        stringRedisTemplate.execute(ADVANCE_READ_POSITION,
+                List.of(RedisKey.GROUP_MESSAGE_READ_POSITION + dto.getGroupId()),
+                userId.toString(), dto.getMessageId().toString());
         log.info("群聊已读位置已更新, userId = {}, groupId = {}, messageId = {}",
                 userId, dto.getGroupId(), dto.getMessageId());
         return state(dto.getGroupId());
@@ -143,7 +150,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         Long userId = UserContext.getUserId();
         checkMember(groupId, userId);
         GroupMessage latest = latestMessage(groupId);
-        long readPosition = groupReadPositionService.get(groupId, userId);
+        long readPosition = getReadPosition(groupId, userId);
         long unreadCount = lambdaQuery()
                 .eq(GroupMessage::getGroupId, groupId)
                 .ne(GroupMessage::getSenderId, userId)
@@ -156,6 +163,12 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 .myReadMessageId(readPosition)
                 .unreadCount(unreadCount)
                 .build();
+    }
+
+    private long getReadPosition(Long groupId, Long userId) {
+        String position = stringRedisTemplate.<String, String>opsForHash()
+                .get(RedisKey.GROUP_MESSAGE_READ_POSITION + groupId, userId.toString());
+        return position == null ? 0 : Long.parseLong(position);
     }
 
     private void checkMember(Long groupId, Long userId) {

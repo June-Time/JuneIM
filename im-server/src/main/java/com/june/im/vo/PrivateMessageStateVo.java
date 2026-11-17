@@ -11,14 +11,16 @@ public class PrivateMessageStateVo {
 
     private Long latestSeq;
 
-    /** 当前用户已读的消息位置，空会话或尚未阅读时为0。 */
+    /** 本人的会话已读游标，可指向任意一方发送的消息；尚未上报时为 0。 */
     private Long myReadMessageId;
 
+    /** 本人已读游标对应的会话序号，尚未上报时为 0。 */
     private Long myReadSeq;
 
-    /** 对方已读的本方消息位置。 */
+    /** 对方的会话已读游标，可指向任意一方发送的消息；尚未上报时为 0。 */
     private Long peerReadMessageId;
 
+    /** 对方已读游标对应的会话序号，尚未上报时为 0。 */
     private Long peerReadSeq;
 
     /** 最近30天内，其他人发给当前用户的未读消息数。 */

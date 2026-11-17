@@ -24,6 +24,9 @@ import com.june.im.vo.PrivateMessageStateVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,9 +39,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper, PrivateMessage> implements PrivateMessageService {
 
+    private static final RedisScript<String> ADVANCE_READ_POSITION = RedisScript.of(
+            new ClassPathResource("lua/advance_read_position.lua"), String.class);
+
     private final FriendService friendService;
     private final OutboxService outboxService;
     private final MessageSequenceService messageSequenceService;
+    private final StringRedisTemplate stringRedisTemplate;
 
     @Override
     @RedisLock(prefixKey = RedisKey.PRIVATE_MESSAGE_LOCK,
@@ -81,7 +88,8 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     @Override
     public MessageSyncVo<PrivateMessage> sync(PrivateMessageSyncDto dto) {
         // 会话键由登录用户和好友 ID 生成，不能由客户端指定任意会话。
-        String convKey = MessageSequenceService.privateConvKey(UserContext.getUserId(), dto.getFriendId());
+        Long userId = UserContext.getUserId();
+        String convKey = MessageSequenceService.privateConvKey(userId, dto.getFriendId());
         PrivateMessage latest = latestMessage(convKey);
         long upper = dto.resolveUpperSeq(latest == null ? 0 : latest.getSeqNo());
         LocalDateTime retentionStart = LocalDateTime.now().minusDays(30);
@@ -104,6 +112,16 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 .lt(PrivateMessage::getSendTime, retentionStart)
                 .exists();
 
+        List<Long> readPositions = getReadPositions(convKey, userId, dto.getFriendId());
+        long myReadPosition = readPositions.get(0);
+        long peerReadPosition = readPositions.get(1);
+        for (PrivateMessage message : messages) {
+            // 私聊状态取决于接收方：收到的消息看本人游标，发出的消息看对方游标。
+            long receiverReadPosition = userId.equals(message.getReceiverId()) ? myReadPosition : peerReadPosition;
+            message.setStatus(message.getId() <= receiverReadPosition
+                    ? MessageStatusType.READ.code() : MessageStatusType.UNREAD.code());
+        }
+
         return MessageSyncVo.<PrivateMessage>builder()
                 .messages(messages)
                 .nextSeq(hasMore ? messages.get(messages.size() - 1).getSeqNo() : upper)
@@ -118,45 +136,58 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     public PrivateMessageStateVo read(PrivateMessageReadDto dto) {
         Long userId = UserContext.getUserId();
         String convKey = MessageSequenceService.privateConvKey(userId, dto.getFriendId());
-        PrivateMessage boundary = lambdaQuery()
+        boolean belongsToConversation = lambdaQuery()
                 .eq(PrivateMessage::getId, dto.getMessageId())
                 .eq(PrivateMessage::getConvKey, convKey)
-                .one();
-        if (boundary == null) {
+                .exists();
+        if (!belongsToConversation) {
             throw new BizException("已读消息不属于当前会话");
         }
 
-        lambdaUpdate()
-                .eq(PrivateMessage::getSenderId, dto.getFriendId())
-                .eq(PrivateMessage::getReceiverId, userId)
-                .eq(PrivateMessage::getStatus, MessageStatusType.UNREAD.code())
-                .le(PrivateMessage::getSeqNo, boundary.getSeqNo())
-                .set(PrivateMessage::getStatus, MessageStatusType.READ.code())
-                .update();
+        stringRedisTemplate.execute(ADVANCE_READ_POSITION,
+                List.of(RedisKey.PRIVATE_MESSAGE_READ_POSITION + convKey),
+                userId.toString(), dto.getMessageId().toString());
         log.info("私聊已读位置已更新, userId = {}, friendId = {}, messageId = {}",
-                userId, dto.getFriendId(), boundary.getId());
+                userId, dto.getFriendId(), dto.getMessageId());
         return state(dto.getFriendId());
     }
 
     @Override
     public PrivateMessageStateVo state(Long friendId) {
         Long userId = UserContext.getUserId();
-        PrivateMessage latest = latestMessage(MessageSequenceService.privateConvKey(userId, friendId));
-        PrivateMessage myRead = latestReadMessage(friendId, userId);
-        PrivateMessage peerRead = latestReadMessage(userId, friendId);
+        String convKey = MessageSequenceService.privateConvKey(userId, friendId);
+        PrivateMessage latest = latestMessage(convKey);
+        List<Long> readPositions = getReadPositions(convKey, userId, friendId);
+        long myReadPosition = readPositions.get(0);
+        long peerReadPosition = readPositions.get(1);
+        List<PrivateMessage> readMessages = lambdaQuery()
+                .select(PrivateMessage::getId, PrivateMessage::getSeqNo)
+                .eq(PrivateMessage::getConvKey, convKey)
+                .in(PrivateMessage::getId, readPositions)
+                .list();
+        long myReadSeq = 0;
+        long peerReadSeq = 0;
+        for (PrivateMessage message : readMessages) {
+            if (message.getId() == myReadPosition) {
+                myReadSeq = message.getSeqNo();
+            }
+            if (message.getId() == peerReadPosition) {
+                peerReadSeq = message.getSeqNo();
+            }
+        }
         long unreadCount = lambdaQuery()
                 .eq(PrivateMessage::getSenderId, friendId)
                 .eq(PrivateMessage::getReceiverId, userId)
-                .eq(PrivateMessage::getStatus, MessageStatusType.UNREAD.code())
+                .gt(PrivateMessage::getId, myReadPosition)
                 .ge(PrivateMessage::getSendTime, LocalDateTime.now().minusDays(30))
                 .count();
         return PrivateMessageStateVo.builder()
                 .latestMessageId(latest == null ? 0L : latest.getId())
                 .latestSeq(latest == null ? 0L : latest.getSeqNo())
-                .myReadMessageId(myRead == null ? 0L : myRead.getId())
-                .myReadSeq(myRead == null ? 0L : myRead.getSeqNo())
-                .peerReadMessageId(peerRead == null ? 0L : peerRead.getId())
-                .peerReadSeq(peerRead == null ? 0L : peerRead.getSeqNo())
+                .myReadMessageId(myReadPosition)
+                .myReadSeq(myReadSeq)
+                .peerReadMessageId(peerReadPosition)
+                .peerReadSeq(peerReadSeq)
                 .unreadCount(unreadCount)
                 .build();
     }
@@ -170,14 +201,11 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 .one();
     }
 
-    private PrivateMessage latestReadMessage(Long senderId, Long receiverId) {
-        return lambdaQuery()
-                .select(PrivateMessage::getId, PrivateMessage::getSeqNo)
-                .eq(PrivateMessage::getSenderId, senderId)
-                .eq(PrivateMessage::getReceiverId, receiverId)
-                .eq(PrivateMessage::getStatus, MessageStatusType.READ.code())
-                .orderByDesc(PrivateMessage::getSeqNo)
-                .last("LIMIT 1")
-                .one();
+    /** 一次读取双方游标，返回顺序与 userId、friendId 一致；缺失位置为 0。 */
+    private List<Long> getReadPositions(String convKey, Long userId, Long friendId) {
+        List<String> positions = stringRedisTemplate.<String, String>opsForHash()
+                .multiGet(RedisKey.PRIVATE_MESSAGE_READ_POSITION + convKey,
+                        List.of(userId.toString(), friendId.toString()));
+        return positions.stream().map(position -> position == null ? 0L : Long.parseLong(position)).toList();
     }
 }

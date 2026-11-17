@@ -110,7 +110,8 @@ CREATE TABLE IF NOT EXISTS `im_friend_application` (
 
 
 -- ---------------------------------------------------------- 1.4 私聊消息表
--- status 只表达接收方是否阅读：0未读、1已读；发送进度由客户端和 Outbox 各自维护。
+-- 已读位置在 Redis Hash：im:read:private:position:{convKey}，field=userId，value=会话最大已读消息ID。
+-- status 仅保留初始值，查询响应按接收方的 Redis 游标计算：0未读、1已读。
 -- 同一会话持有 Redis 锁到数据库事务结束，使 id、seq_no 与提交次序同序。
 CREATE TABLE IF NOT EXISTS `im_private_message` (
     `id`           BIGINT   NOT NULL AUTO_INCREMENT COMMENT '私聊消息主键ID',
@@ -120,7 +121,7 @@ CREATE TABLE IF NOT EXISTS `im_private_message` (
     `seq_no`       BIGINT   NOT NULL                COMMENT '会话内递增序号，允许回滚空洞',
     `content_type` TINYINT  NOT NULL DEFAULT 1      COMMENT '消息内容类型：1文本，2图片，3文件',
     `content`      TEXT     NOT NULL                COMMENT '消息内容；文本存文本，图片/文件存资源URL',
-    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '接收方阅读状态：0未读，1已读',
+    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '初始未读状态；接收方已读游标存Redis',
     `send_time`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '消息发送时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_private_conv_seq` (`conv_key`, `seq_no`),
@@ -392,7 +393,7 @@ VALUES (1001, 101, 0, 'Alice群主', '2026-05-14 09:20:00'),
        (1001, 103, 1, 'Carol成员', '2026-05-14 09:23:00'),
        (1002, 102, 0, 'Bob群主', '2026-05-14 09:21:00');
 
--- 历史私聊消息：status=0 未读，1 已读（见 1.4 的语义说明）
+-- 历史私聊消息：status 保留历史兼容值，不参与已读状态计算；Redis 游标缺失时从 0 开始。
 INSERT INTO `im_private_message` (`sender_id`, `receiver_id`, `conv_key`, `seq_no`, `content_type`, `content`, `status`,
                                   `send_time`)
 VALUES (101, 102, '101_102', 1, 1, 'Alice 发给 Bob 的历史私聊消息 1', 0, '2026-05-14 10:00:00'),
