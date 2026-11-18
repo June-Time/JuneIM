@@ -6,7 +6,7 @@ import com.june.im.netty.decoderAndEncoder.MessageEncoder;
 import com.june.im.netty.factory.ProcessorFactory;
 import com.june.im.netty.handler.NettyChannelHandler;
 import com.june.im.netty.manager.ConnectManager;
-import com.june.im.netty.route.NettyNode;
+import com.june.im.model.NettyNode;
 import com.june.im.netty.route.UserRouteService;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;

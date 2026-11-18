@@ -1,4 +1,4 @@
-package com.june.im.netty.outbox;
+package com.june.im.outbox;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.june.im.config.properties.OutboxProperties;

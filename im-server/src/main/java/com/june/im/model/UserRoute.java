@@ -1,4 +1,4 @@
-package com.june.im.netty.route;
+package com.june.im.model;
 
 import lombok.Builder;
 

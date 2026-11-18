@@ -1,4 +1,4 @@
-package com.june.im.netty.route;
+package com.june.im.model;
 
 import com.june.im.common.constant.RabbitMqConstant;
 import lombok.Getter;

@@ -6,7 +6,7 @@ import com.june.im.entity.PrivateMessage;
 import com.june.im.model.message.ReceiveMessage;
 import com.june.im.model.message.SendMessage;
 import com.june.im.netty.route.NodeMessageRouter;
-import com.june.im.netty.route.UserRoute;
+import com.june.im.model.UserRoute;
 import com.june.im.netty.route.UserRouteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

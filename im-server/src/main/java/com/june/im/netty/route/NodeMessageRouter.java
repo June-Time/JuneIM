@@ -5,7 +5,10 @@ import cn.hutool.json.JSONUtil;
 import com.june.im.config.properties.NettyProperties;
 import com.june.im.entity.GroupMessage;
 import com.june.im.entity.PrivateMessage;
+import com.june.im.model.NettyNode;
+import com.june.im.model.UserRoute;
 import com.june.im.model.message.MessageType;
+import com.june.im.model.message.NodeRouteMessage;
 import com.june.im.model.message.SendMessage;
 import com.june.im.netty.manager.ConnectManager;
 import io.netty.channel.Channel;
@@ -47,11 +50,7 @@ public class NodeMessageRouter {
         Map<String, List<NodeRouteMessage.Target>> nodeTargets = new LinkedHashMap<>();
         for (Map.Entry<Long, UserRoute> entry : currentRoutes.entrySet()) {
             UserRoute route = entry.getValue();
-            List<NodeRouteMessage.Target> targets = nodeTargets.get(route.nodeId());
-            if (targets == null) {
-                targets = new ArrayList<>();
-                nodeTargets.put(route.nodeId(), targets);
-            }
+            List<NodeRouteMessage.Target> targets = nodeTargets.computeIfAbsent(route.nodeId(), k -> new ArrayList<>());
 
             NodeRouteMessage.Target target = NodeRouteMessage.Target.builder()
                     .userId(entry.getKey())

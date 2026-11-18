@@ -1,4 +1,4 @@
-package com.june.im.ai.config;
+package com.june.im.interceptor;
 
 import com.june.im.common.context.UserContext;
 import com.june.im.common.exception.BizException;

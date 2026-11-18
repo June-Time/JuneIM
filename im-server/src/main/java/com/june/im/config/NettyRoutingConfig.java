@@ -1,7 +1,7 @@
 package com.june.im.config;
 
 import com.june.im.config.properties.NettyProperties;
-import com.june.im.netty.route.NettyNode;
+import com.june.im.model.NettyNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Binding;

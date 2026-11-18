@@ -1,6 +1,5 @@
-package com.june.im.netty.route;
+package com.june.im.model.message;
 
-import com.june.im.model.message.SendMessage;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

@@ -1,5 +1,6 @@
 package com.june.im.ai.config;
 
+import com.june.im.interceptor.AiJwtInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;

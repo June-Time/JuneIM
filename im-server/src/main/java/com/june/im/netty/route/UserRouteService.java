@@ -2,6 +2,7 @@ package com.june.im.netty.route;
 
 import com.june.im.common.constant.RedisKey;
 import com.june.im.config.properties.NettyProperties;
+import com.june.im.model.UserRoute;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;

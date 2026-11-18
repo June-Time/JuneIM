@@ -3,6 +3,7 @@ package com.june.im.netty.route;
 import cn.hutool.json.JSONUtil;
 import com.june.im.common.constant.RabbitMqConstant;
 import com.june.im.config.properties.NettyProperties;
+import com.june.im.model.message.NodeRouteMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.Message;

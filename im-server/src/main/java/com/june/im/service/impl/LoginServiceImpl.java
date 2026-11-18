@@ -15,7 +15,7 @@ import com.june.im.dto.RegisterDto;
 import com.june.im.entity.User;
 import com.june.im.mapper.UserMapper;
 import com.june.im.netty.route.NodeMessageRouter;
-import com.june.im.netty.route.UserRoute;
+import com.june.im.model.UserRoute;
 import com.june.im.netty.route.UserRouteService;
 import com.june.im.service.LoginService;
 import com.june.im.vo.LoginVo;
