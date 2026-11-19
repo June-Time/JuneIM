@@ -1,6 +1,7 @@
 package com.june.im.netty.server;
 
 import com.june.im.config.properties.NettyProperties;
+import com.june.im.factory.ThreadPoolFactory;
 import com.june.im.netty.decoderAndEncoder.MessageDecoder;
 import com.june.im.netty.decoderAndEncoder.MessageEncoder;
 import com.june.im.netty.factory.ProcessorFactory;

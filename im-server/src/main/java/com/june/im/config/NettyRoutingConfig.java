@@ -1,6 +1,7 @@
 package com.june.im.config;
 
 import com.june.im.config.properties.NettyProperties;
+import com.june.im.factory.ThreadPoolFactory;
 import com.june.im.model.NettyNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -37,11 +38,9 @@ public class NettyRoutingConfig {
 
     @Bean
     public ThreadPoolTaskExecutor nettyControlExecutor(NettyProperties nettyProperties) {
-        ThreadPoolTaskExecutor nettyControlExecutor = new ThreadPoolTaskExecutor();
-        nettyControlExecutor.setCorePoolSize(nettyProperties.getRouting().getControlThreads());
-        nettyControlExecutor.setMaxPoolSize(nettyProperties.getRouting().getControlThreads());
-        nettyControlExecutor.setQueueCapacity(nettyProperties.getRouting().getControlQueueCapacity());
-        nettyControlExecutor.setThreadNamePrefix("netty-control-");
+        NettyProperties.Routing routing = nettyProperties.getRouting();
+        ThreadPoolTaskExecutor nettyControlExecutor = ThreadPoolFactory.createFixedExecutor(
+                routing.getControlThreads(), routing.getControlQueueCapacity(), "netty-control-");
         nettyControlExecutor.setPhase(0);
         return nettyControlExecutor;
     }

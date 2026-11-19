@@ -49,7 +49,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
 
     @Override
     @RedisLock(prefixKey = RedisKey.PRIVATE_MESSAGE_LOCK,
-            key = "T(com.june.im.service.MessageSequenceService).privateConvKey("
+            key = "T(com.june.im.service.impl.PrivateMessageServiceImpl).privateConvKey("
                     + "T(com.june.im.common.context.UserContext).getUserId(), #dto.receiverId)")
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public PrivateMessage send(PrivateMessageDto dto) {
@@ -59,7 +59,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
             throw new BizException("对方不是你的好友，不能发送私聊消息");
         }
 
-        String convKey = MessageSequenceService.privateConvKey(senderId, receiverId);
+        String convKey = privateConvKey(senderId, receiverId);
         PrivateMessage latest = latestMessage(convKey);
         long seq = messageSequenceService.nextSeq(RedisKey.PRIVATE_MESSAGE_SEQUENCE + convKey,
                 latest == null ? 0 : latest.getSeqNo());
@@ -89,7 +89,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     public MessageSyncVo<PrivateMessage> sync(PrivateMessageSyncDto dto) {
         // 会话键由登录用户和好友 ID 生成，不能由客户端指定任意会话。
         Long userId = UserContext.getUserId();
-        String convKey = MessageSequenceService.privateConvKey(userId, dto.getFriendId());
+        String convKey = privateConvKey(userId, dto.getFriendId());
         PrivateMessage latest = latestMessage(convKey);
         long upper = dto.resolveUpperSeq(latest == null ? 0 : latest.getSeqNo());
         LocalDateTime retentionStart = LocalDateTime.now().minusDays(30);
@@ -135,7 +135,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     @Override
     public PrivateMessageStateVo read(PrivateMessageReadDto dto) {
         Long userId = UserContext.getUserId();
-        String convKey = MessageSequenceService.privateConvKey(userId, dto.getFriendId());
+        String convKey = privateConvKey(userId, dto.getFriendId());
         boolean belongsToConversation = lambdaQuery()
                 .eq(PrivateMessage::getId, dto.getMessageId())
                 .eq(PrivateMessage::getConvKey, convKey)
@@ -155,7 +155,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     @Override
     public PrivateMessageStateVo state(Long friendId) {
         Long userId = UserContext.getUserId();
-        String convKey = MessageSequenceService.privateConvKey(userId, friendId);
+        String convKey = privateConvKey(userId, friendId);
         PrivateMessage latest = latestMessage(convKey);
         List<Long> readPositions = getReadPositions(convKey, userId, friendId);
         long myReadPosition = readPositions.get(0);
@@ -190,6 +190,11 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 .peerReadSeq(peerReadSeq)
                 .unreadCount(unreadCount)
                 .build();
+    }
+
+    /** 发送锁的 SpEL 和私聊查询共用此方法，确保双方使用同一个会话键。 */
+    public static String privateConvKey(Long userId, Long friendId) {
+        return Math.min(userId, friendId) + "_" + Math.max(userId, friendId);
     }
 
     private PrivateMessage latestMessage(String convKey) {

@@ -10,10 +10,6 @@ public class MessageSequenceService {
 
     private final StringRedisTemplate stringRedisTemplate;
 
-    public static String privateConvKey(Long userId, Long friendId) {
-        return Math.min(userId, friendId) + "_" + Math.max(userId, friendId);
-    }
-
     /** 调用方必须持有对应会话锁，并在新事务中读取 committedMaxSeq。 */
     public long nextSeq(String key, long committedMaxSeq) {
         long seq = stringRedisTemplate.opsForValue().increment(key);
