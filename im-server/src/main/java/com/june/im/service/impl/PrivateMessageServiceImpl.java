@@ -21,6 +21,7 @@ import com.june.im.service.OutboxService;
 import com.june.im.service.PrivateMessageService;
 import com.june.im.vo.MessageSyncVo;
 import com.june.im.vo.PrivateMessageStateVo;
+import com.june.im.vo.PrivateMessageVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -86,7 +88,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     }
 
     @Override
-    public MessageSyncVo<PrivateMessage> sync(PrivateMessageSyncDto dto) {
+    public MessageSyncVo<PrivateMessageVo> sync(PrivateMessageSyncDto dto) {
         // 会话键由登录用户和好友 ID 生成，不能由客户端指定任意会话。
         Long userId = UserContext.getUserId();
         String convKey = privateConvKey(userId, dto.getFriendId());
@@ -112,18 +114,15 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 .lt(PrivateMessage::getSendTime, retentionStart)
                 .exists();
 
-        List<Long> readPositions = getReadPositions(convKey, userId, dto.getFriendId());
-        long myReadPosition = readPositions.get(0);
-        long peerReadPosition = readPositions.get(1);
+        List<PrivateMessageVo> vos = new ArrayList<>(messages.size());
         for (PrivateMessage message : messages) {
-            // 私聊状态取决于接收方：收到的消息看本人游标，发出的消息看对方游标。
-            long receiverReadPosition = userId.equals(message.getReceiverId()) ? myReadPosition : peerReadPosition;
-            message.setStatus(message.getId() <= receiverReadPosition
-                    ? MessageStatusType.READ.code() : MessageStatusType.UNREAD.code());
+            PrivateMessageVo vo = new PrivateMessageVo();
+            BeanUtils.copyProperties(message, vo);
+            vos.add(vo);
         }
 
-        return MessageSyncVo.<PrivateMessage>builder()
-                .messages(messages)
+        return MessageSyncVo.<PrivateMessageVo>builder()
+                .messages(vos)
                 .nextSeq(hasMore ? messages.get(messages.size() - 1).getSeqNo() : upper)
                 .upperSeq(upper)
                 .hasMore(hasMore)
@@ -135,7 +134,8 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     @Override
     public PrivateMessageStateVo read(PrivateMessageReadDto dto) {
         Long userId = UserContext.getUserId();
-        String convKey = privateConvKey(userId, dto.getFriendId());
+        Long friendId = dto.getFriendId();
+        String convKey = privateConvKey(userId, friendId);
         boolean belongsToConversation = lambdaQuery()
                 .eq(PrivateMessage::getId, dto.getMessageId())
                 .eq(PrivateMessage::getConvKey, convKey)
@@ -144,12 +144,22 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
             throw new BizException("已读消息不属于当前会话");
         }
 
-        stringRedisTemplate.execute(ADVANCE_READ_POSITION,
+        String position = stringRedisTemplate.execute(ADVANCE_READ_POSITION,
                 List.of(RedisKey.PRIVATE_MESSAGE_READ_POSITION + convKey),
                 userId.toString(), dto.getMessageId().toString());
-        log.info("私聊已读位置已更新, userId = {}, friendId = {}, messageId = {}",
-                userId, dto.getFriendId(), dto.getMessageId());
-        return state(dto.getFriendId());
+        long readPosition = Long.parseLong(position);
+        // 使用 Redis 实际保留的边界，重试也能补齐此前未落库的状态。
+        lambdaUpdate()
+                .eq(PrivateMessage::getConvKey, convKey)
+                .eq(PrivateMessage::getSenderId, friendId)
+                .eq(PrivateMessage::getReceiverId, userId)
+                .eq(PrivateMessage::getStatus, MessageStatusType.UNREAD.code())
+                .le(PrivateMessage::getId, readPosition)
+                .set(PrivateMessage::getStatus, MessageStatusType.READ.code())
+                .update();
+        log.info("私聊消息已读状态已处理, userId = {}, friendId = {}, readPosition = {}",
+                userId, friendId, readPosition);
+        return state(friendId);
     }
 
     @Override
@@ -157,13 +167,17 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         Long userId = UserContext.getUserId();
         String convKey = privateConvKey(userId, friendId);
         PrivateMessage latest = latestMessage(convKey);
-        List<Long> readPositions = getReadPositions(convKey, userId, friendId);
-        long myReadPosition = readPositions.get(0);
-        long peerReadPosition = readPositions.get(1);
+        List<String> readPositions = stringRedisTemplate.<String, String>opsForHash()
+                .multiGet(RedisKey.PRIVATE_MESSAGE_READ_POSITION + convKey,
+                        List.of(userId.toString(), friendId.toString()));
+        String myPosition = readPositions.get(0);
+        String peerPosition = readPositions.get(1);
+        long myReadPosition = myPosition == null ? 0 : Long.parseLong(myPosition);
+        long peerReadPosition = peerPosition == null ? 0 : Long.parseLong(peerPosition);
         List<PrivateMessage> readMessages = lambdaQuery()
                 .select(PrivateMessage::getId, PrivateMessage::getSeqNo)
                 .eq(PrivateMessage::getConvKey, convKey)
-                .in(PrivateMessage::getId, readPositions)
+                .in(PrivateMessage::getId, List.of(myReadPosition, peerReadPosition))
                 .list();
         long myReadSeq = 0;
         long peerReadSeq = 0;
@@ -204,13 +218,5 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 .orderByDesc(PrivateMessage::getSeqNo)
                 .last("LIMIT 1")
                 .one();
-    }
-
-    /** 一次读取双方游标，返回顺序与 userId、friendId 一致；缺失位置为 0。 */
-    private List<Long> getReadPositions(String convKey, Long userId, Long friendId) {
-        List<String> positions = stringRedisTemplate.<String, String>opsForHash()
-                .multiGet(RedisKey.PRIVATE_MESSAGE_READ_POSITION + convKey,
-                        List.of(userId.toString(), friendId.toString()));
-        return positions.stream().map(position -> position == null ? 0L : Long.parseLong(position)).toList();
     }
 }

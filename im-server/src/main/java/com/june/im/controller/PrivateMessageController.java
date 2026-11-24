@@ -7,8 +7,9 @@ import com.june.im.dto.PrivateMessageReadDto;
 import com.june.im.dto.PrivateMessageSyncDto;
 import com.june.im.entity.PrivateMessage;
 import com.june.im.service.PrivateMessageService;
-import com.june.im.vo.PrivateMessageStateVo;
 import com.june.im.vo.MessageSyncVo;
+import com.june.im.vo.PrivateMessageStateVo;
+import com.june.im.vo.PrivateMessageVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,7 +35,7 @@ public class PrivateMessageController {
 
     @PostMapping("/sync")
     @Operation(summary = "按序号分页同步最近30天的私聊消息")
-    public Result<MessageSyncVo<PrivateMessage>> sync(@Valid @RequestBody PrivateMessageSyncDto dto) {
+    public Result<MessageSyncVo<PrivateMessageVo>> sync(@Valid @RequestBody PrivateMessageSyncDto dto) {
         return Result.ok(privateMessageService.sync(dto));
     }
 

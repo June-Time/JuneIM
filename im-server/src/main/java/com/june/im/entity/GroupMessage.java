@@ -25,7 +25,7 @@ public class GroupMessage {
 
     private String content;
 
-    /** 仅保存初始未读状态；成员个人阅读状态由 Redis 位置计算到 VO。 */
+    /** 发送时的状态快照；成员个人已读位置通过会话状态接口获取。 */
     private Integer status;
 
     private LocalDateTime sendTime;

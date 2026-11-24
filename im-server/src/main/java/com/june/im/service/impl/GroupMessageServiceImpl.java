@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -113,9 +114,12 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 .lt(GroupMessage::getSendTime, retentionStart)
                 .exists();
 
-        long readPosition = getReadPosition(groupId, userId);
-        List<GroupMessageVo> vos = messages.stream()
-                .map(message -> toVo(message, userId, readPosition)).toList();
+        List<GroupMessageVo> vos = new ArrayList<>(messages.size());
+        for (GroupMessage message : messages) {
+            GroupMessageVo vo = new GroupMessageVo();
+            BeanUtils.copyProperties(message, vo);
+            vos.add(vo);
+        }
         return MessageSyncVo.<GroupMessageVo>builder()
                 .messages(vos)
                 .nextSeq(hasMore ? messages.get(messages.size() - 1).getSeqNo() : upper)
@@ -150,7 +154,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         Long userId = UserContext.getUserId();
         checkMember(groupId, userId);
         GroupMessage latest = latestMessage(groupId);
-        long readPosition = getReadPosition(groupId, userId);
+        String position = stringRedisTemplate.<String, String>opsForHash()
+                .get(RedisKey.GROUP_MESSAGE_READ_POSITION + groupId, userId.toString());
+        long readPosition = position == null ? 0 : Long.parseLong(position);
         long unreadCount = lambdaQuery()
                 .eq(GroupMessage::getGroupId, groupId)
                 .ne(GroupMessage::getSenderId, userId)
@@ -163,12 +169,6 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 .myReadMessageId(readPosition)
                 .unreadCount(unreadCount)
                 .build();
-    }
-
-    private long getReadPosition(Long groupId, Long userId) {
-        String position = stringRedisTemplate.<String, String>opsForHash()
-                .get(RedisKey.GROUP_MESSAGE_READ_POSITION + groupId, userId.toString());
-        return position == null ? 0 : Long.parseLong(position);
     }
 
     private void checkMember(Long groupId, Long userId) {
@@ -189,13 +189,5 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 .orderByDesc(GroupMessage::getSeqNo)
                 .last("LIMIT 1")
                 .one();
-    }
-
-    private GroupMessageVo toVo(GroupMessage message, Long userId, long readPosition) {
-        GroupMessageVo vo = new GroupMessageVo();
-        BeanUtils.copyProperties(message, vo);
-        boolean read = userId.equals(message.getSenderId()) || message.getId() <= readPosition;
-        vo.setStatus(read ? MessageStatusType.READ.code() : MessageStatusType.UNREAD.code());
-        return vo;
     }
 }

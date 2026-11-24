@@ -28,7 +28,7 @@ public class PrivateMessage {
 
     private String content;
 
-    /** 数据库仅保留初始值；同步响应按接收方的 Redis 已读游标计算：0 未读，1 已读。 */
+    /** 接收方的阅读状态：0 未读，1 已读；由已读接口更新。 */
     private Integer status;
 
     private LocalDateTime sendTime;

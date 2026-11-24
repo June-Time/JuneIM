@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS `im_friend_application` (
 
 -- ---------------------------------------------------------- 1.4 私聊消息表
 -- 已读位置在 Redis Hash：im:read:private:position:{convKey}，field=userId，value=会话最大已读消息ID。
--- status 仅保留初始值，查询响应按接收方的 Redis 游标计算：0未读、1已读。
+-- 已读接口更新边界内发给当前用户的消息 status：0未读、1已读。
 -- 同一会话持有 Redis 锁到数据库事务结束，使 id、seq_no 与提交次序同序。
 CREATE TABLE IF NOT EXISTS `im_private_message` (
     `id`           BIGINT   NOT NULL AUTO_INCREMENT COMMENT '私聊消息主键ID',
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS `im_private_message` (
     `seq_no`       BIGINT   NOT NULL                COMMENT '会话内递增序号，允许回滚空洞',
     `content_type` TINYINT  NOT NULL DEFAULT 1      COMMENT '消息内容类型：1文本，2图片，3文件',
     `content`      TEXT     NOT NULL                COMMENT '消息内容；文本存文本，图片/文件存资源URL',
-    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '初始未读状态；接收方已读游标存Redis',
+    `status`       TINYINT  NOT NULL DEFAULT 0      COMMENT '接收方阅读状态：0未读、1已读',
     `send_time`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '消息发送时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_private_conv_seq` (`conv_key`, `seq_no`),
@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS `im_group_member` (
 -- 注意：本表的建表语句原本被放在测试数据脚本 07-message_test_data.sql 里，
 -- 导致「只跑建表脚本不跑测试数据」时群聊功能会因缺表报 500。此处已归位。
 -- 成员个人已读位置在 Redis Hash：im:read:group:position:{groupId}，field=userId，value=最大已读消息ID。
--- status 仅保存初始状态；查询返回的 VO 按当前用户的已读位置计算，不能代表全群已读。
+-- status 仅保留发送时的值，成员个人已读位置通过会话状态接口查询。
 CREATE TABLE IF NOT EXISTS `im_group_message` (
     `id`           BIGINT   NOT NULL AUTO_INCREMENT COMMENT '群聊消息主键ID',
     `sender_id`    BIGINT   NOT NULL                COMMENT '发送方用户ID',
