@@ -58,4 +58,5 @@ build/
 /db/migration/*
 !/db/migration/20261105_create_im_message_outbox.sql
 !/db/migration/20261109_message_sequence.sql
+!/db/migration/20261126_upgrade_current_schema.sql
 im-server/src/test/java/com/june/im

@@ -1,26 +1,20 @@
 -- ============================================================================
--- JuneIM 数据库初始化总脚本（可直接执行）
+-- JuneIM 数据库初始化总脚本（MySQL 8.0+，结构更新至 2026-11-26）
 -- ============================================================================
 -- 用法：
 --   mysql -uroot -p < db/init.sql
 --
 -- 说明：
---   1. 本脚本会创建数据库 june_im 与全部 12 张业务表，并写入现有 IM 测试数据。
---   2. 建表使用 IF NOT EXISTS；已有旧结构需先手动执行 migration，不能靠本脚本升级。
---   3. 测试数据使用固定主键 + 先 DELETE 再 INSERT，可反复执行。
+--   1. 仅用于新建本地开发库：创建 june_im 与全部 12 张业务表，并写入 IM 演示数据。
+--   2. 已有数据库请使用 db/migration/20261126_upgrade_current_schema.sql，不能靠 IF NOT EXISTS 升级。
+--   3. 第 2 部分会先 DELETE 再 INSERT 演示账号及关联记录，不要用于保留业务数据的数据库。
+--      只需空表结构时，执行第 0、1 部分，不执行第 2 部分。
 --   4. 表之间没有外键约束（互联网场景常见取舍），因此 scripts 的执行顺序
 --      不影响建表，只影响测试数据的可读性。
 --
--- 文件结构（本脚本 = schema/ + testdata/ 的合并）：
---   db/schema/01_user.sql                       im_user
---   db/schema/02_friend.sql                     im_friend、im_friend_application
---   db/schema/03_group.sql                      im_private_message、im_group、
---                                               im_group_member、im_group_message
---   db/schema/04_file.sql                       im_file、im_image
---   db/ai_chat.sql                             im_ai_session、im_ai_message
---   db/schema/99_create_database.sql            仅建库
---   db/testdata/01_test_users.sql               基础测试用户
---   db/testdata/02_message_test_data.sql        好友/群/群成员/历史消息
+-- 表结构包含用户/好友/群聊/文件、AI 会话/消息及 Outbox；无需额外执行其他建表文件。
+-- 消息序号由 Redis 分配，已读位置与节点写出去重也存 Redis，不新增序号表、已读表或去重表。
+-- 聊天记录和 Outbox 的时间由 Java 赋值，DDL 默认值仅为直接执行 SQL 时的兜底。
 --
 -- 测试账号（密码为 BCrypt 加密，已实测验证）：
 --   im_msg_alice / 123456      群 1001 群主，Bob 的好友
@@ -36,6 +30,8 @@
 -- ############################################################################
 -- 第 0 部分：创建数据库
 -- ############################################################################
+
+SET NAMES utf8mb4;
 
 CREATE DATABASE IF NOT EXISTS `june_im`
     DEFAULT CHARACTER SET utf8mb4
@@ -126,7 +122,7 @@ CREATE TABLE IF NOT EXISTS `im_private_message` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_private_conv_seq` (`conv_key`, `seq_no`),
     KEY `idx_private_conv_time` (`conv_key`, `send_time`),
-    KEY `idx_private_read_seq` (`sender_id`, `receiver_id`, `status`, `seq_no`),
+    KEY `idx_private_read_id` (`sender_id`, `receiver_id`, `status`, `id`),
     KEY `idx_sender_receiver_time` (`sender_id`, `receiver_id`, `send_time`),
     KEY `idx_receiver_status_time` (`receiver_id`, `status`, `send_time`)
 ) ENGINE = InnoDB
@@ -155,7 +151,7 @@ CREATE TABLE IF NOT EXISTS `im_group` (
 
 
 -- ------------------------------------------------------------ 1.6 群成员表
--- role 是全库唯一一个 NOT NULL 且无 DEFAULT 的列，代码每次都会显式赋值。
+-- role 由代码显式赋值。
 CREATE TABLE IF NOT EXISTS `im_group_member` (
     `id`             BIGINT      NOT NULL AUTO_INCREMENT COMMENT '群成员关系主键ID',
     `group_id`       BIGINT      NOT NULL                COMMENT '群聊ID',
@@ -393,7 +389,8 @@ VALUES (1001, 101, 0, 'Alice群主', '2026-05-14 09:20:00'),
        (1001, 103, 1, 'Carol成员', '2026-05-14 09:23:00'),
        (1002, 102, 0, 'Bob群主', '2026-05-14 09:21:00');
 
--- 历史私聊消息：status 保留历史兼容值，不参与已读状态计算；Redis 游标缺失时从 0 开始。
+-- 历史私聊消息：/read 仍更新数据库 status；/state 以 Redis 游标为准，缺失时从 0 开始。
+-- 演示消息使用固定历史时间；超过最近 30 天后不会通过 /sync 返回。
 INSERT INTO `im_private_message` (`sender_id`, `receiver_id`, `conv_key`, `seq_no`, `content_type`, `content`, `status`,
                                   `send_time`)
 VALUES (101, 102, '101_102', 1, 1, 'Alice 发给 Bob 的历史私聊消息 1', 0, '2026-05-14 10:00:00'),
@@ -434,5 +431,5 @@ VALUES (101, 1001, 1, 1, 'Alice 在消息测试群发送的历史群聊消息', 
 --   (SELECT COUNT(*) FROM im_private_message) AS priv_msgs, -- 期望 3
 --   (SELECT COUNT(*) FROM im_group_message)   AS grp_msgs;  -- 期望 4
 --
--- 幂等性：本脚本可重复执行（全部使用 IF NOT EXISTS 与先 DELETE 再 INSERT），
--- 连续执行两次后上述数量不变。
+-- 仅在独立演示库中重复初始化：上述演示记录数量不变，但消息自增 ID 可能改变。
+-- 已上线数据库不要执行演示数据部分；升级脚本不会重置消息 ID、seq_no 或写入演示数据。
