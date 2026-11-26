@@ -196,8 +196,11 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
             throw new BizException("只有群主有相关权限删除群");
         }
 
-        // 先查询群成员列表，防止将群组删除后可能会查不到
-        List<Long> userIdList = groupMemberService.getUserIdList(groupId);
+        // 解散时直接查库，确保每个实际成员的缓存都能被清理。
+        List<Long> userIdList = groupMemberMapper.selectList(Wrappers.<GroupMember>lambdaQuery()
+                        .select(GroupMember::getUserId)
+                        .eq(GroupMember::getGroupId, groupId))
+                .stream().map(GroupMember::getUserId).toList();
 
         this.removeById(groupId);
 
@@ -213,6 +216,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
 
         for (Long userId1 : userIdList) {
             cache.evict("group_id_list:" + userId1);
+            cache.evict("is_member:" + groupId + ":" + userId1);
         }
     }
 
@@ -224,7 +228,8 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
     @Override
     @Caching(evict = {
             @CacheEvict(key = "'user_id_list:' + #groupId"),
-            @CacheEvict(key = "'group_id_list:' + #userId")
+            @CacheEvict(key = "'group_id_list:' + #userId"),
+            @CacheEvict(key = "'is_member:' + #groupId + ':' + #userId")
     })
     public void increaseMemberCount(Long userId, Long groupId){
         lambdaUpdate().eq(Group::getId, groupId)

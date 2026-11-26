@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 
 import java.time.Duration;
@@ -24,7 +25,10 @@ public class CacheConfig {
                 .defaultCacheConfig()
                 .entryTtl(Duration.ofSeconds(600));
 
-        return RedisCacheManager.builder(redisConnectionFactory)
+        // 成员变更提交后同步清理缓存，后续请求才能及时读取新成员关系。
+        RedisCacheWriter cacheWriter = RedisCacheWriter.create(redisConnectionFactory,
+                configurer -> configurer.immediateWrites());
+        return RedisCacheManager.builder(cacheWriter)
                 .cacheDefaults(redisCacheConfiguration)
                 .transactionAware()
                 .build();

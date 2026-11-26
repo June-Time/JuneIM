@@ -50,7 +50,8 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
     @Transactional(rollbackFor = Exception.class)
     @Caching(evict = {
             @CacheEvict(key = "'user_id_list:' + #groupMemberDto.groupId"),
-            @CacheEvict(key = "'group_id_list:' + #groupMemberDto.userId")
+            @CacheEvict(key = "'group_id_list:' + #groupMemberDto.userId"),
+            @CacheEvict(key = "'is_member:' + #groupMemberDto.groupId + ':' + #groupMemberDto.userId")
     })
     public void insert(GroupMemberDto groupMemberDto) {
         Long userId = UserContext.getUserId();
@@ -122,7 +123,8 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
     @Override
     @Caching(evict = {
             @CacheEvict(key = "'user_id_list:' + #groupId"),
-            @CacheEvict(key = "'group_id_list:' + #userId")
+            @CacheEvict(key = "'group_id_list:' + #userId"),
+            @CacheEvict(key = "'is_member:' + #groupId + ':' + #userId")
     })
     public void unbind(Long userId, Long groupId){
         lambdaUpdate().eq(GroupMember::getUserId, userId)
@@ -139,7 +141,8 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
     @Transactional(rollbackFor = Exception.class)
     @Caching(evict = {
             @CacheEvict(key = "'user_id_list:' + #groupMemberDeleteDto.groupId"),
-            @CacheEvict(key = "'group_id_list:' + #groupMemberDeleteDto.kickedUserId")
+            @CacheEvict(key = "'group_id_list:' + #groupMemberDeleteDto.kickedUserId"),
+            @CacheEvict(key = "'is_member:' + #groupMemberDeleteDto.groupId + ':' + #groupMemberDeleteDto.kickedUserId")
     })
     public void deleteByOwner(GroupMemberDeleteDto groupMemberDeleteDto) {
         Long userId = UserContext.getUserId();

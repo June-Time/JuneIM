@@ -10,7 +10,6 @@ import com.june.im.common.exception.BizException;
 import com.june.im.dto.GroupMessageDto;
 import com.june.im.dto.GroupMessageReadDto;
 import com.june.im.dto.GroupMessageSyncDto;
-import com.june.im.entity.GroupMember;
 import com.june.im.entity.GroupMessage;
 import com.june.im.mapper.GroupMessageMapper;
 import com.june.im.model.message.MessageStatusType;
@@ -71,12 +70,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
             throw new IllegalStateException("群聊消息保存失败");
         }
 
-        // 在当前事务中读取成员，保存接收者快照，重试时不重新查成员。
-        List<Long> receiverIds = groupMemberService.lambdaQuery()
-                .select(GroupMember::getUserId)
-                .eq(GroupMember::getGroupId, groupId)
-                .ne(GroupMember::getUserId, userId)
-                .list().stream().map(GroupMember::getUserId).toList();
+        // 复制缓存中的成员列表后排除发送者；Outbox 保存本次快照，重试时不重新查询。
+        List<Long> receiverIds = new ArrayList<>(groupMemberService.getUserIdList(groupId));
+        receiverIds.remove(userId);
         ReceiveMessage<GroupMessage> receiveMessage = ReceiveMessage.<GroupMessage>builder()
                 .type(MessageType.GROUP_MESSAGE.code())
                 .receiverIdList(receiverIds)
@@ -172,12 +168,8 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     }
 
     private void checkMember(Long groupId, Long userId) {
-        // 授权直接查库，避免命中尚未失效的 is_member 缓存。
-        boolean member = groupMemberService.lambdaQuery()
-                .eq(GroupMember::getGroupId, groupId)
-                .eq(GroupMember::getUserId, userId)
-                .exists();
-        if (!member) {
+        // 通过其他 Service 的代理调用，使 isMember 的缓存注解生效。
+        if (!groupMemberService.isMember(groupId, userId)) {
             throw new BizException("您不是该群成员，无权限操作群消息");
         }
     }
