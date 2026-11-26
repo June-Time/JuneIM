@@ -61,7 +61,7 @@ public class RedisLockAspect {
                 lock.unlock();
             } catch (RuntimeException e) {
                 // 不将已提交的发送返回为失败，也不覆盖事务抛出的原异常。
-                log.error("会话锁释放失败, key = {}, exceptionType = {}", lockKey, e.getClass().getName());
+                log.error("分布式锁释放失败, key = {}, exceptionType = {}", lockKey, e.getClass().getName());
             }
         }
     }

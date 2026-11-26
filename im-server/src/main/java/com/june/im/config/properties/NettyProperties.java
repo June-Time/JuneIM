@@ -31,6 +31,12 @@ public class NettyProperties {
         private int routeTtlSeconds = 120;
         @Min(1)
         private long confirmTimeoutMs = 5000;
+        /** 等待 Netty 本地写出结果的上限，不代表客户端接收超时。 */
+        @Min(1)
+        private long writeTimeoutMs = 5000;
+        /** 同一连接的成功写出去重窗口，命中时不续期。 */
+        @Min(1)
+        private long dedupTtlSeconds = 86400;
         @Min(1)
         private int maxAttempts = 3;
         @Min(0)

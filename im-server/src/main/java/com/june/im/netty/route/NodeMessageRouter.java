@@ -2,6 +2,8 @@ package com.june.im.netty.route;
 
 import cn.hutool.core.lang.TypeReference;
 import cn.hutool.json.JSONUtil;
+import com.june.im.annotation.RedisLock;
+import com.june.im.common.constant.RedisKey;
 import com.june.im.config.properties.NettyProperties;
 import com.june.im.entity.GroupMessage;
 import com.june.im.entity.PrivateMessage;
@@ -12,16 +14,22 @@ import com.june.im.model.message.NodeRouteMessage;
 import com.june.im.model.message.SendMessage;
 import com.june.im.netty.manager.ConnectManager;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
+import org.springframework.aop.framework.AopContext;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @Slf4j
@@ -31,16 +39,19 @@ public class NodeMessageRouter {
     private final ConnectManager connectManager;
     private final NodeMessagePublisher nodeMessagePublisher;
     private final NettyProperties nettyProperties;
+    private final StringRedisTemplate stringRedisTemplate;
     private final Executor nettyControlExecutor;
 
     public NodeMessageRouter(UserRouteService userRouteService, NettyNode nettyNode, ConnectManager connectManager,
                              NodeMessagePublisher nodeMessagePublisher, NettyProperties nettyProperties,
+                             StringRedisTemplate stringRedisTemplate,
                              @Qualifier("nettyControlExecutor") Executor nettyControlExecutor) {
         this.userRouteService = userRouteService;
         this.nettyNode = nettyNode;
         this.connectManager = connectManager;
         this.nodeMessagePublisher = nodeMessagePublisher;
         this.nettyProperties = nettyProperties;
+        this.stringRedisTemplate = stringRedisTemplate;
         this.nettyControlExecutor = nettyControlExecutor;
     }
 
@@ -81,12 +92,25 @@ public class NodeMessageRouter {
             throw new IllegalArgumentException("节点命令或重路由次数不合法");
         }
         SendMessage<?> message = restoreMessage(envelope.getMessage());
+        Long chatMessageId;
+        Object data = message.getData();
+        if (data instanceof PrivateMessage privateMessage) {
+            chatMessageId = privateMessage.getId();
+        } else if (data instanceof GroupMessage groupMessage) {
+            chatMessageId = groupMessage.getId();
+        } else {
+            throw new IllegalArgumentException("不支持的聊天消息类型");
+        }
+        if (chatMessageId == null || chatMessageId <= 0) {
+            throw new IllegalArgumentException("聊天消息ID不合法");
+        }
         List<Long> userIds = new ArrayList<>();
         for (NodeRouteMessage.Target target : envelope.getTargets()) {
             userIds.add(target.getUserId());
         }
         Map<Long, UserRoute> currentRoutes = userRouteService.findAll(userIds);
         Map<Long, UserRoute> movedRoutes = new LinkedHashMap<>();
+        boolean writeFailed = false;
         for (NodeRouteMessage.Target target : envelope.getTargets()) {
             UserRoute route = currentRoutes.get(target.getUserId());
             if (route == null) {
@@ -101,7 +125,21 @@ public class NodeMessageRouter {
                 log.debug("节点连接已离线，等待游标同步, messageId = {}, userId = {}", messageId, target.getUserId());
                 continue;
             }
-            write(channel, message, messageId, target.getUserId());
+            try {
+                // 通过当前代理调用，使同类方法上的 RedisLock 注解生效。
+                NodeMessageRouter nodeMessageRouter = (NodeMessageRouter) AopContext.currentProxy();
+                nodeMessageRouter.write(channel, message, chatMessageId, messageId,
+                        target.getUserId(), target.getSessionId());
+            } catch (RuntimeException exception) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new AmqpException("节点消息消费被中断");
+                }
+                // 一个接收者失败不阻止其他接收者；整批重试时，成功者由完成标记去重。
+                writeFailed = true;
+                log.warn("节点消息写出或去重失败，准备重试, outboxId = {}, chatMessageId = {}, userId = {}, sessionId = {}, exceptionType = {}",
+                        messageId, chatMessageId, target.getUserId(), target.getSessionId(),
+                        exception.getClass().getSimpleName());
+            }
         }
         if (!movedRoutes.isEmpty()) {
             if (envelope.getRerouteCount() < nettyProperties.getRouting().getMaxReroutes()) {
@@ -110,6 +148,9 @@ public class NodeMessageRouter {
                 log.warn("节点重路由次数耗尽，等待游标同步, messageId = {}, receiverCount = {}",
                         messageId, movedRoutes.size());
             }
+        }
+        if (writeFailed) {
+            throw new AmqpException("部分接收者消息本地写出或去重失败");
         }
     }
 
@@ -124,19 +165,39 @@ public class NodeMessageRouter {
         throw new IllegalArgumentException("不支持的节点消息类型");
     }
 
-    private void write(Channel channel, SendMessage<?> message, String messageId, Long userId) {
+    /** 在 Rabbit 消费线程等待本地写出，成功后再记录完成；不表示客户端已接收或已读。 */
+    @RedisLock(prefixKey = RedisKey.MESSAGE_WRITE_LOCK,
+            key = "#message.type + ':' + #chatMessageId + ':' + #userId + ':' + #sessionId", waitTime = 0)
+    public void write(Channel channel, SendMessage<?> message, Long chatMessageId, String outboxId,
+                      Long userId, String sessionId) {
+        String identity = message.getType() + ":" + chatMessageId + ":" + userId + ":" + sessionId;
+        String doneKey = RedisKey.MESSAGE_WRITE_DONE + identity;
         try {
-            channel.writeAndFlush(message).addListener(future -> {
-                // Future 只表示本地写出，不表示客户端送达或已读。
-                if (future.isSuccess()) {
-                    log.debug("节点消息本地写出完成, messageId = {}, userId = {}", messageId, userId);
-                } else {
-                    log.warn("节点消息本地写出失败，等待游标同步, messageId = {}, userId = {}", messageId, userId);
-                }
-            });
-        } catch (RuntimeException exception) {
-            log.warn("节点消息本地写出异常，等待游标同步, messageId = {}, userId = {}, exceptionType = {}",
-                    messageId, userId, exception.getClass().getSimpleName());
+            if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(doneKey))) {
+                log.debug("跳过重复消息推送, chatMessageId = {}, userId = {}, sessionId = {}",
+                        chatMessageId, userId, sessionId);
+                return;
+            }
+            if (!channel.isActive()) {
+                return;
+            }
+
+            ChannelFuture future = channel.writeAndFlush(message);
+            if (!future.await(nettyProperties.getRouting().getWriteTimeoutMs(), TimeUnit.MILLISECONDS)) {
+                // 等待超时不会取消底层写出，关闭结果未知的连接，后续通过同步恢复。
+                throw new AmqpException("消息本地写出超时");
+            }
+            if (!future.isSuccess()) {
+                throw new AmqpException("消息本地写出失败");
+            }
+            stringRedisTemplate.opsForValue().set(doneKey, "1",
+                    Duration.ofSeconds(nettyProperties.getRouting().getDedupTtlSeconds()));
+            log.debug("消息本地写出完成, outboxId = {}, chatMessageId = {}, userId = {}",
+                    outboxId, chatMessageId, userId);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            // 消费线程中断不代表连接失效，保留连接并立即结束本次消费。
+            throw new AmqpException("消息本地写出等待被中断");
         }
     }
 
