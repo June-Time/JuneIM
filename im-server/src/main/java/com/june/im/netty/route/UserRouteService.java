@@ -10,8 +10,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -68,13 +68,13 @@ public class UserRouteService {
         if (userIds.isEmpty()) {
             return Map.of();
         }
-        List<Long> distinctUserIds = new ArrayList<>(new LinkedHashSet<>(userIds));
+        List<Long> distinctUserIds = new ArrayList<>(new HashSet<>(userIds));
         List<String> keys = new ArrayList<>();
         for (Long userId : distinctUserIds) {
             keys.add(RedisKey.USER_ROUTE + userId);
         }
         List<String> values = stringRedisTemplate.opsForValue().multiGet(keys);
-        Map<Long, UserRoute> currentRoutes = new LinkedHashMap<>();
+        Map<Long, UserRoute> currentRoutes = new HashMap<>();
         for (int i = 0; i < distinctUserIds.size(); i++) {
             UserRoute route = UserRoute.parse(values.get(i));
             if (route != null) {

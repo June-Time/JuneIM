@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,7 +58,7 @@ public class NodeMessageRouter {
     /** 按节点分组发布，首次转发和路由变化后的再次转发共用此逻辑。 */
     public void forward(SendMessage<Object> message, Map<Long, UserRoute> currentRoutes,
                         int rerouteCount, String messageId) {
-        Map<String, List<NodeRouteMessage.Target>> nodeTargets = new LinkedHashMap<>();
+        Map<String, List<NodeRouteMessage.Target>> nodeTargets = new HashMap<>();
         for (Map.Entry<Long, UserRoute> entry : currentRoutes.entrySet()) {
             UserRoute route = entry.getValue();
             List<NodeRouteMessage.Target> targets = nodeTargets.computeIfAbsent(route.nodeId(), k -> new ArrayList<>());
@@ -109,7 +109,7 @@ public class NodeMessageRouter {
             userIds.add(target.getUserId());
         }
         Map<Long, UserRoute> currentRoutes = userRouteService.findAll(userIds);
-        Map<Long, UserRoute> movedRoutes = new LinkedHashMap<>();
+        Map<Long, UserRoute> movedRoutes = new HashMap<>();
         boolean writeFailed = false;
         for (NodeRouteMessage.Target target : envelope.getTargets()) {
             UserRoute route = currentRoutes.get(target.getUserId());
