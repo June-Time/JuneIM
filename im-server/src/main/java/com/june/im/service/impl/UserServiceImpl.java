@@ -89,7 +89,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
 
         user.setPassword(PasswordUtil.encode(passwordDto.getNewPassword()));
-        //TODO 修改user的字段
         user.setUpdateTime(LocalDateTime.now());
 
         log.info("修改密码成功, userId = {}", userId);
